@@ -12,7 +12,10 @@ namespace MeowSci.CameraControllerOverrideLib.UI;
 internal sealed class StepEditorModal
 {
     private const string PopupId = "###cco_step_editor";
-    private const float FormWidth = 460f;
+    /// <summary>Preferred form width: wide enough that every label fits on one line.</summary>
+    private const float PreferredFormWidth = 1380f;
+    /// <summary>Margin kept free around the modal on small screens.</summary>
+    private const float ScreenMargin = 80f;
 
     private CameraStep? _draft;
     private Action<CameraStep>? _onConfirm;
@@ -61,13 +64,14 @@ internal sealed class StepEditorModal
             return;
         }
 
-        ImGui.PushTextWrapPos(FormWidth);
+        float formWidth = FormWidth();
+        ImGui.PushTextWrapPos(formWidth);
         ImGui.TextDisabled(StepKinds.Description(_draft.Kind));
         if (_context.Length > 0) ImGui.TextDisabled(_context);
         ImGui.PopTextWrapPos();
         ImGui.Spacing();
 
-        if (Fields.BeginForm("##cco_step_form", FormWidth))
+        if (Fields.BeginForm("##cco_step_form", formWidth))
         {
             StepFields.Render(_draft, settings, ref _captureError);
             StepFields.RenderTiming(_draft);
@@ -108,6 +112,10 @@ internal sealed class StepEditorModal
             Close();
         }
     }
+
+    /// <summary>Preferred width, shrunk to fit the game window.</summary>
+    private static float FormWidth()
+        => Math.Max(300f, Math.Min(PreferredFormWidth, ImGui.GetMainViewport().Size.X - ScreenMargin));
 
     private bool Validate()
     {
