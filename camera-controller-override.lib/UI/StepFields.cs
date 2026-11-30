@@ -8,7 +8,8 @@ namespace MeowSci.CameraControllerOverrideLib.UI;
 /// <summary>Kind-specific editor rows for a draft <see cref="CameraStep"/> (rendered inside a form table).</summary>
 internal static class StepFields
 {
-    private const double MaxDistance = 1e6;
+    /// <summary>Largest distance/offset the editor accepts (the validator allows more for saved data).</summary>
+    private const double MaxDistance = 1e8;
 
     public static void Render(CameraStep step, CutsceneSettings settings, ref string? captureError)
     {
