@@ -54,10 +54,10 @@ public partial class CameraControllerOverrideSubmod
             ImGui.PushID($"pg{i}");
             ImGui.BulletText(StepSummary.Describe(pending[i], Settings.ScaleToTargetSize));
             ImGui.SameLine(0, 12);
-            if (ImGui.SmallButton("Edit"))
+            if (ImGui.SmallButton(" Edit "))
                 _stepEditor.OpenEdit(pending[child], "Step in the group being built.", s => pending[child] = s);
             ImGui.SameLine(0, 6);
-            if (ImGui.SmallButton("✕")) pending.RemoveAt(i--);
+            if (ImGui.SmallButton(" ✕ ")) pending.RemoveAt(i--);
             ImGui.PopID();
         }
         ImGui.Spacing();
@@ -110,28 +110,28 @@ public partial class CameraControllerOverrideSubmod
         else ImGui.Text(text);
 
         ImGui.TableNextColumn();
-        if (ImGui.SmallButton("▶")) _player.Play(_editor.Cutscene, index);
+        if (ImGui.SmallButton(" ▶ ")) _player.Play(_editor.Cutscene, index);
         ImGui.SetItemTooltip("Play from this step (starting at the live camera).");
         ImGui.SameLine(0, 6);
         if (step.Kind != StepKind.Group)
         {
-            if (ImGui.SmallButton("Edit"))
+            if (ImGui.SmallButton(" Edit "))
                 _stepEditor.OpenEdit(step, $"Step {index + 1} of the sequence.", s => _editor.Replace(index, s));
             ImGui.SameLine(0, 6);
         }
-        if (UI.Fields.SmallButton("-", index > 0, "Move earlier"))
+        if (UI.Fields.SmallButton(" - ", index > 0, "Move earlier"))
         {
             _editor.Move(index, -1);
             return true;
         }
         ImGui.SameLine(0, 6);
-        if (UI.Fields.SmallButton("+", index < steps.Count - 1, "Move later"))
+        if (UI.Fields.SmallButton(" + ", index < steps.Count - 1, "Move later"))
         {
             _editor.Move(index, 1);
             return true;
         }
         ImGui.SameLine(0, 6);
-        if (ImGui.SmallButton("✕"))
+        if (ImGui.SmallButton(" ✕ "))
         {
             _editor.Remove(index);
             return true;
@@ -157,11 +157,11 @@ public partial class CameraControllerOverrideSubmod
             ImGui.TableNextColumn();
             if (step.Kind != StepKind.Group)
             {
-                if (ImGui.SmallButton("Edit"))
+                if (ImGui.SmallButton(" Edit "))
                     _stepEditor.OpenEdit(step, $"Part of group {index + 1}.", s => _editor.ReplaceChild(index, child, s));
                 ImGui.SameLine(0, 6);
             }
-            bool removed = ImGui.SmallButton("✕");
+            bool removed = ImGui.SmallButton(" ✕ ");
             ImGui.SetItemTooltip("Remove from the group");
             ImGui.PopID();
             if (removed)
