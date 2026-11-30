@@ -78,6 +78,10 @@ public static class CutsceneValidator
         if (!InRange(settings.BlendSeconds, 0, MaxBlendSeconds)) return $"Blend time must be 0-{MaxBlendSeconds * 1000:0} ms.";
         if (!InRange(settings.ReturnDuration, MinDuration, 600)) return "Return duration must be 0.05-600 s.";
         if (!Enum.IsDefined(settings.ReturnEasing)) return "Unknown return easing.";
+        if (!InRange(settings.SettleDuration, 0, 600)) return "Settle duration must be 0-600 s.";
+        if (!Enum.IsDefined(settings.SettleEasing)) return "Unknown settle easing.";
+        if (!InRange(settings.SettlePowerStart, 0.1, 20) || !InRange(settings.SettlePowerEnd, 0.1, 20))
+            return "Settle easing power must be 0.1-20.";
         if (!InRange(settings.ReturnPowerStart, 0.1, 20) || !InRange(settings.ReturnPowerEnd, 0.1, 20))
             return "Return easing power must be 0.1-20.";
         return null;

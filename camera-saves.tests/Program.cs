@@ -16,6 +16,7 @@ internal static class CameraSaveChecks
         GeometryChecks.Run();
         StepChecks.Run();
         TimelineChecks.Run();
+        SettleChecks.Run();
         EditorChecks.Run();
         PersistenceChecks.Run();
         Console.WriteLine($"Camera cutscene checks: {Passed} checks passed.");

@@ -44,6 +44,7 @@ internal static class PersistenceChecks
         var cutscene = new Cutscene { Name = "Launch reveal" };
         cutscene.Settings.Frame = CutsceneFrame.Horizon;
         cutscene.Settings.HoldAtEnd = true;
+        (cutscene.Settings.SettleDuration, cutscene.Settings.SettleEasing) = (2.5, EasingType.EaseOut);
         cutscene.Settings.BlendSeconds = 0.35;
         cutscene.Settings.ScaleToTargetSize = true;
         foreach (var kind in StepKinds.Addable) cutscene.Steps.Add(CameraStep.CreateDefault(kind));
@@ -64,6 +65,8 @@ internal static class PersistenceChecks
             c => c.Steps[0].EndDistance = 0,
             c => c.Steps[1].StartElevation = 95,
             c => c.Settings.BlendSeconds = 5,
+            c => c.Settings.SettleDuration = -1,
+            c => c.Settings.SettlePowerEnd = 0,
             c => c.Steps[0].Kind = (StepKind)99,
             c => c.Steps[0].Children.Add(CameraStep.CreateDefault(StepKind.Hold)),
             c => c.Format = 2,

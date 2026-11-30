@@ -31,8 +31,16 @@ public sealed class CutsceneSettings
     public bool BlendSteps { get; set; } = true;
     public double BlendSeconds { get; set; } = 0.2;
 
-    /// <summary>When finished, leave the camera where the last step ended and hand control back there.</summary>
+    /// <summary>
+    /// When finished, leave the camera where the last step ended and hand control back there. The
+    /// orbit camera cannot hold roll, look-away or an off-centre focus, so those first settle into
+    /// the nearest shot it can hold over <see cref="SettleDuration"/>.
+    /// </summary>
     public bool HoldAtEnd { get; set; }
+    public double SettleDuration { get; set; } = 1;
+    public EasingType SettleEasing { get; set; } = EasingType.EaseInOut;
+    public double SettlePowerStart { get; set; } = 3;
+    public double SettlePowerEnd { get; set; } = 3;
     /// <summary>When finished (and not holding), animate back to the pose playback started from.</summary>
     public bool ReturnToStart { get; set; } = true;
     public double ReturnDuration { get; set; } = 3;

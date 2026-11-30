@@ -17,6 +17,7 @@ public partial class CameraControllerOverrideSubmod
         string status = state switch
         {
             PlaybackState.Playing when _player.IsReturning => "Returning to start",
+            PlaybackState.Playing when _player.IsSettling => "Settling into the orbit camera",
             PlaybackState.Playing => $"Playing step {_player.CurrentStepIndex + 1}",
             PlaybackState.Paused => $"Paused at step {_player.CurrentStepIndex + 1}",
             _ => "Stopped",
@@ -76,9 +77,19 @@ public partial class CameraControllerOverrideSubmod
                 s.BlendSeconds = ms / 1000.0;
         }
 
-        UI.Fields.Row("When finished", "Hold: the camera stays where the last step ended (roll/look-away is dropped when the orbit camera resumes).");
+        UI.Fields.Row("When finished", "Leave the camera where the last step ended and hand it back there. The orbit camera can't hold roll or look-away, so those ease out first (settle); the fly camera keeps the exact end pose.");
         bool hold = s.HoldAtEnd;
         if (ImGui.Checkbox("Leave camera at end##cco_hold", ref hold)) s.HoldAtEnd = hold;
+        if (s.HoldAtEnd)
+        {
+            UI.Fields.Row("Settle time (s)", "How long roll/look-away take to ease into the nearest shot the orbit camera can hold. 0 = instant.");
+            double settle = s.SettleDuration;
+            if (UI.Fields.DragDouble("##cco_settle", ref settle, 0.05f, 0, 600, "%.2f")) s.SettleDuration = settle;
+            var settleEasing = s.SettleEasing;
+            double sps = s.SettlePowerStart, spe = s.SettlePowerEnd;
+            UI.Fields.EasingRows("settle", ref settleEasing, ref sps, ref spe);
+            (s.SettleEasing, s.SettlePowerStart, s.SettlePowerEnd) = (settleEasing, sps, spe);
+        }
 
         if (!s.HoldAtEnd)
         {

@@ -322,7 +322,7 @@ KSA's own orbit-camera constructions: Vehicle = `Concatenate(Rx(π), Vehicle.Get
 | 5 | Direct read/write | `Game/CameraRig.cs` | `Camera.PositionCce { get; set; }`, `Camera.Following`, `Transform3D.LocalRotation`, static `Camera.LookAtRotation(double3, double3)` | `KSA/Camera.cs:83,221` | Follow-relative offset; never subtracts absolute ECL (interstellar precision, 5499). Playback requires a follow target. |
 | 6 | Direct API | `Game/TargetFrame.cs` | `Vehicle.GetHelm2Cce()`, `Vehicle.GetEnu2Cce()`, `IOrientation.GetBodyFixed2Ecl()`, `doubleQuat.Concatenate/CreateFromAxisAngle` | `KSA/Vehicle.cs:4330,4368`, `KSA/IOrientation.cs` | Mirrors `OrbitController.GetFrame2Ecl` Chase/Surface constructions (`KSA/OrbitController.cs:229-266`). A change there changes what "Vehicle"/"Horizon" mean. |
 | 7 | Direct read | `Game/CameraRig.DistanceScale` | `IRadius.MeanRadius` | `KSA/IRadius.cs:5` | "Target radii" distance unit. |
-| 8 | **Reflection (private method)** | `Game/OrbitHandback.cs` | `OrbitController.GetFrame2Ecl(IFollowable, CameraReferenceFrame) : doubleQuat` (private) | `KSA/OrbitController.cs:229` | Hold-at-end hand-back. Pinned in `ksa-upgrade.tests/CameraCutsceneChecks.cs`. Also used by Iron Man. |
+| 8 | **Reflection (private method)** | `Game/OrbitHandback.cs` (`TryGetOrbitGeometry`, read every settle frame) | `OrbitController.GetFrame2Ecl(IFollowable, CameraReferenceFrame) : doubleQuat` (private) | `KSA/OrbitController.cs:229` | Hold-at-end hand-back. Pinned in `ksa-upgrade.tests/CameraCutsceneChecks.cs`. Also used by Iron Man. |
 | 9 | **Reflection (private fields)** | `Game/OrbitHandback.cs` | `OrbitController._prevViewAzimuth/_prevViewElevation/_prevViewDistancePower/_azimuthVel/_elevationVel/_distancePowerVel` (double) | `KSA/OrbitController.cs:76-86` | Spring targets/velocities of `MathEx.SpringInterpDriven`; leaving them stale would kick the camera. Pinned in `CameraCutsceneChecks`. Failure → status message, camera snaps back (no crash). |
 | 10 | Direct write | `Game/OrbitHandback.cs` | `OrbitController.Azimuth/Elevation/DistancePower` (public), `OrbitView.Azimuth/Elevation/DistancePower/OffsetPart/ReferenceFrame`, `Program.Editor`, `Vehicle.CenterOfMassAsmb`, `Part.PositionVehicleAsmb` | `KSA/OrbitController.cs:72-76`, `KSA/OrbitView.cs` | Reproduces `OnFrame`'s non-editor focus (`(focusGeom - CoM)` in body-fixed axes) and `look = (cosE·cosA, cosE·sinA, sinE)` in the reference frame. `OrbitView` is native-saved, so a held end pose persists through KSA's own save. Skipped in the vehicle editor. |
 | 11 | Harmony patch (shared, required) | `camera-controller-override/Patcher.cs` (+ `unscience/Patcher.cs`) | `HotkeyGuard.Patch(Harmony)` | n/a | Blocks game hotkeys while typing in ImGui. |
@@ -331,7 +331,8 @@ KSA's own orbit-camera constructions: Vehicle = `Concatenate(Rx(π), Vehicle.Get
 **Game assets referenced** — None. Library files are mod data under `KsaPaths.ModDataDir`.
 
 **Behavioral watch items (need a live pass)** — the chase/horizon frame conventions (azimuth 0 =
-behind, + elevation = above), the orbit hand-back reproducing the final position exactly, and
+behind, + elevation = above), the orbit hand-back reproducing the settled end shot exactly (settle
+eases roll/look-away into `GetFrame2Ecl`'s frame first — `Runtime/OrbitSettle.cs`), and
 camera-mode switches mid-playback (controller rebind after 0.25 s).
 
 **Update-risk findings (5117 → 5261)**

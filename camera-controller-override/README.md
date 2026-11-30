@@ -85,7 +85,8 @@ back.
 | Setting | Default | Meaning |
 |---------|---------|---------|
 | Blend steps | on, 200 ms (0–2000) | Cross-fade around each continuous step boundary so speed/direction turn smoothly instead of snapping. Never applied to a cut. |
-| Leave camera at end | off | Stop where the last step ended and hand the orbit camera back there (see below). |
+| Leave camera at end | off | Stop where the last step ended and hand the camera back there (see below). |
+| Settle time / easing | 1 s, Ease In-Out | Leave-camera-at-end only: how the orbit camera's unsupported parts (roll, look-away, off-centre focus) ease out before hand-back. 0 = instant. |
 | Return to start | on | When not leaving the camera, glide back to the pose playback started from (duration/easing). Off = the stock camera snaps back to its own view. |
 | Reference frame / Lock at start / Target radii | Vehicle / off / off | See above. |
 
@@ -96,13 +97,17 @@ cross-fades them. Position and velocity stay continuous (verified numerically in
 an **Ease Out** orbit (starting fast); it cannot invent speed where both sides ease to zero
 (Ease Out → Ease In still slows at the boundary — choose eases accordingly).
 
-**Leave camera at end.** KSA's orbit camera rebuilds its pose every frame from `OrbitView`
-azimuth/elevation/distance-power plus spring-smoothed copies. At the end the cutscene computes
-the values that reproduce the final camera position in the orbit camera's current reference frame
-and seeds all of them (including the private spring targets/velocities), so the stock camera
-continues from there. The orbit camera always looks straight at its focus without roll, so a
-final roll/look-away is dropped at hand-back. The fly camera integrates from the live transform and
-needs nothing.
+**Leave camera at end.** The camera stays where the last step put it; nothing is reset.
+- *Fly camera*: it integrates from the live transform, so the exact end pose (roll included) is kept.
+- *Orbit camera*: KSA's orbit camera can only look straight at its focus, level in its own reference
+  frame (no roll, no look-away), and rebuilds its pose every frame from `OrbitView`
+  azimuth/elevation/distance-power plus spring-smoothed copies. So after the last step a **settle**
+  phase eases (settle time + easing) from the end pose into the nearest shot it can hold: same camera
+  position, looking at the orbit focus, level in the orbit camera's reference frame — for a spiral
+  that means the roll eases back to level. Then every orbit value (including the private spring
+  targets/velocities) is seeded to reproduce that shot, so the stock camera continues with no snap.
+  The only remaining limit is the orbit camera's minimum distance (0.5 × target radius).
+  The settle shows in Playback as "Settling into the orbit camera".
 
 ## Architecture (`camera-controller-override.lib`)
 

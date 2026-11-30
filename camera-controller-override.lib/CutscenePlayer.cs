@@ -4,6 +4,7 @@ using KSA;
 using MeowSci.CameraControllerOverrideLib.Game;
 using MeowSci.CameraControllerOverrideLib.Model;
 using MeowSci.CameraControllerOverrideLib.Runtime;
+using MeowSci.KsaAbstractions;
 
 namespace MeowSci.CameraControllerOverrideLib;
 
@@ -38,10 +39,16 @@ public sealed class CutscenePlayer
 
     public PlaybackState State { get; private set; } = PlaybackState.Stopped;
     public double Elapsed { get; private set; }
-    /// <summary>Total play time including return-to-start (estimated until the first frame builds the timeline).</summary>
-    public double Duration => _timeline?.Duration ?? EstimatedDuration();
-    public int CurrentStepIndex => _timeline?.StepIndexAt(Elapsed) ?? _firstStep;
+    /// <summary>Total play time including return-to-start or the orbit settle (estimated until the first frame builds the timeline).</summary>
+    public double Duration => _timeline == null ? EstimatedDuration() : _timeline.Duration + SettleTime;
+    public int CurrentStepIndex => _timeline?.StepIndexAt(Math.Min(Elapsed, _timeline.Duration)) ?? _firstStep;
     public bool IsReturning => _timeline?.IsReturning(Elapsed) ?? false;
+    /// <summary>Easing out roll/look-away into a shot the orbit camera can hold ("leave camera at end").</summary>
+    public bool IsSettling => _timeline != null && Settles && Elapsed > _timeline.Duration;
+
+    /// <summary>"Leave camera at end" on the orbit camera: settle before handing back. The fly camera keeps the exact end pose.</summary>
+    private bool Settles => _cutscene?.Settings.HoldAtEnd == true && _controller is OrbitController;
+    private double SettleTime => Settles ? _cutscene!.Settings.SettleDuration : 0;
     /// <summary>Last notable playback event (errors, hand-back failures) for the UI.</summary>
     public string? StatusMessage { get; private set; }
 
@@ -105,11 +112,12 @@ public sealed class CutscenePlayer
                 return false;
             }
 
-            if (State == PlaybackState.Playing) Elapsed = Math.Min(Elapsed + deltaTime, _timeline!.Duration);
+            double total = Duration;
+            if (State == PlaybackState.Playing) Elapsed = Math.Min(Elapsed + deltaTime, total);
             var frame = _cutscene!.Settings.LockFrameAtStart ? _lockedFrame : TargetFrame.Resolve(_target!, _cutscene.Settings.Frame);
-            CameraRig.Apply(camera, frame, _timeline!.Evaluate(Elapsed));
+            CameraRig.Apply(camera, frame, PoseAt(frame));
 
-            if (State == PlaybackState.Playing && Elapsed >= _timeline.Duration) Finish(controller);
+            if (State == PlaybackState.Playing && Elapsed >= total) Finish(controller);
             return true;
         }
         catch (Exception ex)
@@ -149,6 +157,21 @@ public sealed class CutscenePlayer
         return true;
     }
 
+    /// <summary>Timeline pose, or during the settle phase the blend into the nearest orbit-camera shot.</summary>
+    private CameraPose PoseAt(TargetFrame frame)
+    {
+        var timeline = _timeline!;
+        if (!IsSettling || _controller is not OrbitController orbit) return timeline.Evaluate(Math.Min(Elapsed, timeline.Duration));
+
+        var end = timeline.EndPose;
+        if (OrbitHandback.TryGetOrbitGeometry(orbit, out var orbitFrame, out var focusCce) != null) return end;
+        var shot = OrbitSettle.NearestOrbitPose(end, frame.ToLocal(focusCce),
+            frame.ToLocal(orbitFrame.X), frame.ToLocal(orbitFrame.Y), frame.ToLocal(orbitFrame.Z));
+        var s = _cutscene!.Settings;
+        double t = s.SettleDuration > 0 ? (Elapsed - timeline.Duration) / s.SettleDuration : 1.0;
+        return OrbitSettle.Blend(end, shot, EasingHelper.ApplyEasing(t, s.SettleEasing, s.SettlePowerStart, s.SettlePowerEnd));
+    }
+
     private void Finish(Controller controller)
     {
         string? message = null;
@@ -175,6 +198,6 @@ public sealed class CutscenePlayer
         double total = 0;
         for (int i = _firstStep; i < _cutscene.Steps.Count; i++) total += _cutscene.Steps[i].EffectiveDuration;
         var s = _cutscene.Settings;
-        return total + (s.ReturnToStart && !s.HoldAtEnd ? s.ReturnDuration : 0);
+        return total + (s.HoldAtEnd ? s.SettleDuration : s.ReturnToStart ? s.ReturnDuration : 0);
     }
 }

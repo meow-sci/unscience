@@ -8,16 +8,16 @@ using MeowSci.CameraControllerOverrideLib.Runtime;
 namespace MeowSci.CameraControllerOverrideLib.Game;
 
 /// <summary>
-/// "Hold at end": re-seeds KSA's orbit camera so it continues from where the cutscene stopped
-/// instead of springing back to its pre-cutscene view. The orbit camera rebuilds its pose every
-/// frame from <c>OrbitView</c> azimuth/elevation/distance-power plus smoothed copies on the
-/// controller, so all of them (including the private spring targets and velocities) are set to
-/// the values that reproduce the current camera position.
+/// "Leave camera at end" support for KSA's orbit camera.
 /// </summary>
 /// <remarks>
-/// The orbit camera always looks straight at its focus without roll, so any roll or look
-/// deviation left by the last step is dropped at hand-back. The fly camera integrates from the
-/// live transform and needs no hand-back.
+/// The orbit camera rebuilds its pose every frame from <c>OrbitView</c> azimuth/elevation/
+/// distance-power (plus spring-smoothed copies on the controller), always looking straight at its
+/// focus, level in its reference frame. <see cref="TryGetOrbitGeometry"/> exposes that frame and
+/// focus so the player can first ease the camera into a shot the orbit camera can hold
+/// (<see cref="OrbitSettle"/>); <see cref="TrySync"/> then seeds every value (including the
+/// private spring targets and velocities) that reproduces the current camera, so control returns
+/// without a snap. The fly camera integrates from the live transform and needs none of this.
 /// </remarks>
 internal static class OrbitHandback
 {
@@ -32,22 +32,45 @@ internal static class OrbitHandback
     private static readonly FieldInfo? ElevationVelocity = AccessTools.Field(typeof(OrbitController), "_elevationVel");
     private static readonly FieldInfo? DistancePowerVelocity = AccessTools.Field(typeof(OrbitController), "_distancePowerVel");
 
-    /// <summary>Seed <paramref name="orbit"/> from its camera's current pose. Returns an error message on failure.</summary>
-    public static string? TrySync(OrbitController orbit)
+    private static bool ReflectionResolved => GetFrame2Ecl != null && PrevAzimuth != null && PrevElevation != null
+        && PrevDistancePower != null && AzimuthVelocity != null && ElevationVelocity != null && DistancePowerVelocity != null;
+
+    /// <summary>
+    /// The orbit camera's current reference frame (ECL axes) and look-at point relative to the
+    /// target. Returns an error message when the orbit camera cannot take the camera back.
+    /// </summary>
+    public static string? TryGetOrbitGeometry(OrbitController orbit, out TargetFrame frame, out double3 focusCce)
     {
+        frame = TargetFrame.Identity;
+        focusCce = double3.Zero;
         try
         {
-            if (GetFrame2Ecl == null || PrevAzimuth == null || PrevElevation == null || PrevDistancePower == null
-                || AzimuthVelocity == null || ElevationVelocity == null || DistancePowerVelocity == null)
-                return "orbit camera internals changed (reflection lookup failed)";
-            var camera = orbit.Camera;
-            var target = camera.Following;
+            if (!ReflectionResolved) return "orbit camera internals changed (reflection lookup failed)";
+            var target = orbit.Camera.Following;
             var view = orbit.View;
             if (target == null || view == null) return "camera has no follow target";
             if (Program.Editor != null) return "not supported in the vehicle editor";
+            frame = TargetFrame.FromRotation((doubleQuat)GetFrame2Ecl!.Invoke(orbit, new object[] { target, view.ReferenceFrame })!);
+            focusCce = OrbitFocusCce(target, view);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
 
-            var frame = TargetFrame.FromRotation((doubleQuat)GetFrame2Ecl.Invoke(orbit, new object[] { target, view.ReferenceFrame })!);
-            double3 offset = camera.PositionCce - OrbitFocusCce(target, view);
+    /// <summary>Seed <paramref name="orbit"/> so it reproduces its camera's current position. Returns an error message on failure.</summary>
+    public static string? TrySync(OrbitController orbit)
+    {
+        string? error = TryGetOrbitGeometry(orbit, out var frame, out var focusCce);
+        if (error != null) return error;
+        try
+        {
+            var camera = orbit.Camera;
+            var target = camera.Following!;
+            var view = orbit.View!;
+            double3 offset = camera.PositionCce - focusCce;
             double distance = offset.Length();
             if (distance < 1e-6 || target.MeanRadius <= 0) return "camera is at the focus point";
 
@@ -61,12 +84,12 @@ internal static class OrbitHandback
             view.Azimuth = orbit.Azimuth = azimuth;
             view.Elevation = orbit.Elevation = elevation;
             view.DistancePower = orbit.DistancePower = distancePower;
-            PrevAzimuth.SetValue(orbit, azimuth);
-            PrevElevation.SetValue(orbit, elevation);
-            PrevDistancePower.SetValue(orbit, distancePower);
-            AzimuthVelocity.SetValue(orbit, 0.0);
-            ElevationVelocity.SetValue(orbit, 0.0);
-            DistancePowerVelocity.SetValue(orbit, 0.0);
+            PrevAzimuth!.SetValue(orbit, azimuth);
+            PrevElevation!.SetValue(orbit, elevation);
+            PrevDistancePower!.SetValue(orbit, distancePower);
+            AzimuthVelocity!.SetValue(orbit, 0.0);
+            ElevationVelocity!.SetValue(orbit, 0.0);
+            DistancePowerVelocity!.SetValue(orbit, 0.0);
             return null;
         }
         catch (Exception ex)
