@@ -9,7 +9,8 @@ serializer) and checks:
   shortest-way), target-radius scaling, roll, focus offset, orbit/loopy, pan axes, rotate, shake
   settling, hold, group composition
 - timelines: chaining, blend position and velocity continuity, cuts left unblended,
-  return-to-start, hold-at-end, play-from-step
+  return-to-start, hold-at-end, play-from-step; a large speed-mismatch spiral sequence (1,000,000 →
+  100,000 → 200 m) never backs off, passes the target or loses speed continuity at 0.2–2 s blends
 - leave-camera-at-end settle: nearest orbit-camera shot keeps position, removes roll/look-away,
   is level in a rotated orbit frame, refocuses an off-centre focus, takes the short way round
 - editor rules: groups move as one entry, collapse, cancel

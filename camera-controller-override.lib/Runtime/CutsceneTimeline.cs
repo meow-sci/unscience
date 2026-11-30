@@ -12,11 +12,11 @@ namespace MeowSci.CameraControllerOverrideLib.Runtime;
 /// </summary>
 /// <remarks>
 /// Blending: around each continuous boundary a window of <see cref="CutsceneSettings.BlendSeconds"/>
-/// cross-fades the outgoing step (extrapolated past its end at its final velocity) into the
-/// incoming one (extrapolated before its start at its initial velocity) with a smoothstep weight.
-/// Position stays continuous and the velocity turns smoothly from one step's motion into the
-/// next instead of snapping. A boundary that is a deliberate cut (the next step starts somewhere
-/// else) is never blended.
+/// is replaced by a <see cref="PoseBridge"/> (monotone-limited cubic Hermite) from the outgoing
+/// step's pose/velocity at the window start to the incoming step's pose/velocity at the window
+/// end. Position and velocity stay continuous even when the steps meet at very different speeds,
+/// and a value moving one way (e.g. distance) never overshoots or reverses. A boundary that is a
+/// deliberate cut (the next step starts somewhere else) is never blended.
 /// </remarks>
 public sealed class CutsceneTimeline
 {
@@ -35,15 +35,11 @@ public sealed class CutsceneTimeline
         public double End => Start + Runtime.Duration;
     }
 
+    /// <summary>A blended step boundary: <see cref="Bridge"/> spans boundary ± <see cref="HalfWindow"/>.</summary>
     private readonly struct Junction
     {
         public double HalfWindow { get; init; }
-        public CameraPose OutEnd { get; init; }
-        public CameraPose OutVelocity { get; init; }
-        public CameraPose InStart { get; init; }
-        public CameraPose InVelocity { get; init; }
-        /// <summary>Whole-turn shift aligning the incoming step's angles with the outgoing ones.</summary>
-        public CameraPose TurnShift { get; init; }
+        public PoseBridge? Bridge { get; init; }
     }
 
     private readonly List<Segment> _segments = new();
@@ -126,21 +122,8 @@ public sealed class CutsceneTimeline
     private CameraPose Blend(int junctionIndex, double time)
     {
         var junction = _junctions[junctionIndex];
-        var outgoing = _segments[junctionIndex];
-        var incoming = _segments[junctionIndex + 1];
-        double boundary = incoming.Start;
-
-        double sinceOut = time - outgoing.Start;
-        var outPose = sinceOut <= outgoing.Runtime.Duration
-            ? outgoing.Runtime.Evaluate(sinceOut)
-            : junction.OutEnd + junction.OutVelocity * (sinceOut - outgoing.Runtime.Duration);
-
-        double sinceIn = time - boundary;
-        var inPose = (sinceIn >= 0 ? incoming.Runtime.Evaluate(sinceIn) : junction.InStart + junction.InVelocity * sinceIn)
-            + junction.TurnShift;
-
-        double weight = AngleMath.SmoothStep((time - (boundary - junction.HalfWindow)) / (2.0 * junction.HalfWindow));
-        return CameraPose.Lerp(outPose, inPose, weight);
+        double windowStart = _segments[junctionIndex + 1].Start - junction.HalfWindow;
+        return junction.Bridge!.Evaluate((time - windowStart) / (2.0 * junction.HalfWindow));
     }
 
     private Junction BuildJunction(Segment outgoing, Segment incoming)
@@ -156,16 +139,21 @@ public sealed class CutsceneTimeline
             : 0.0;
         if (halfWindow < 1e-4) return new Junction { HalfWindow = 0 };
 
-        double outEps = Math.Min(1e-3, outRuntime.Duration / 4.0);
-        double inEps = Math.Min(1e-3, inRuntime.Duration / 4.0);
-        return new Junction
-        {
-            HalfWindow = halfWindow,
-            OutEnd = outEnd,
-            OutVelocity = (outEnd - outRuntime.Evaluate(outRuntime.Duration - outEps)) * (1.0 / outEps),
-            InStart = inStart,
-            InVelocity = (inRuntime.Evaluate(inEps) - inStart) * (1.0 / inEps),
-            TurnShift = aligned - inStart,
-        };
+        // Bridge from the outgoing step at (end - h) to the incoming one at (start + h), matching
+        // both poses and velocities; the incoming side is shifted by whole turns to line up.
+        var turnShift = aligned - inStart;
+        double outAt = outRuntime.Duration - halfWindow;
+        var bridge = new PoseBridge(
+            outRuntime.Evaluate(outAt), Velocity(outRuntime, outAt),
+            inRuntime.Evaluate(halfWindow) + turnShift, Velocity(inRuntime, halfWindow),
+            2.0 * halfWindow);
+        return new Junction { HalfWindow = halfWindow, Bridge = bridge };
+    }
+
+    /// <summary>Central-difference velocity of a step at <paramref name="seconds"/> (strictly inside the step).</summary>
+    private static CameraPose Velocity(StepRuntime runtime, double seconds)
+    {
+        double eps = Math.Min(1e-3, Math.Min(seconds, runtime.Duration - seconds) / 2.0);
+        return (runtime.Evaluate(seconds + eps) - runtime.Evaluate(seconds - eps)) * (1.0 / (2.0 * eps));
     }
 }

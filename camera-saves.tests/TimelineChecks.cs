@@ -35,6 +35,8 @@ internal static class TimelineChecks
             Check.That(VelocityJump(blended, edge) < hardKink * 0.05, $"blend window edge {edge} is smooth");
         Check.That(MaxStep(blended, 2.8, 3.2) < 0.15, "blended position is continuous (≤ ~100 m/s, no jump)");
 
+        SpeedMismatchRegression();
+
         // An explicit start elsewhere is a deliberate cut and is never smoothed.
         var cut = CameraStep.CreateDefault(StepKind.Zoom);
         (cut.StartFromCurrent, cut.StartDistance, cut.EndDistance, cut.Duration) = (false, 300, 280, 2);
@@ -58,6 +60,49 @@ internal static class TimelineChecks
         var fromSecond = new CutsceneTimeline(steps, 1, start, 1, new CutsceneSettings { ReturnToStart = false });
         Check.That(fromSecond.StepIndexAt(0) == 1 && Math.Abs(fromSecond.Duration - 4) < 1e-9, "play from a later step");
     }
+
+    /// <summary>
+    /// Regression: spiral 1,000,000 → 100,000 m (Ease In, +15° roll) then 100,000 → 200 m (Ease Out,
+    /// −15° roll). The steps meet at ~900 km/s vs ~100 km/s; blending must never pull the camera
+    /// back, through the target, or below the final distance, and must stay velocity-continuous.
+    /// </summary>
+    private static void SpeedMismatchRegression()
+    {
+        var a = CameraStep.CreateDefault(StepKind.Spiral);
+        (a.StartFromCurrent, a.StartDistance, a.EndDistance, a.Duration, a.Easing, a.RollDegrees) = (false, 1_000_000, 100_000, 3, EasingType.EaseIn, 15);
+        var b = CameraStep.CreateDefault(StepKind.Spiral);
+        (b.StartFromCurrent, b.EndDistance, b.Duration, b.Easing, b.RollDegrees) = (true, 200, 3, EasingType.EaseOut, -15);
+        var steps = new List<CameraStep> { a, b };
+        foreach (double blendSeconds in new[] { 0.2, 1.0, CutsceneValidator.MaxBlendSeconds })
+        {
+            var tl = new CutsceneTimeline(steps, 0, Check.Pose(500, 0, 10), 1,
+                new CutsceneSettings { BlendSteps = true, BlendSeconds = blendSeconds, ReturnToStart = false });
+            double previous = double.MaxValue, maxRoll = double.MinValue;
+            for (double t = 0; t <= tl.Duration + 1e-9; t += 1.0 / 240)
+            {
+                var pose = tl.Evaluate(t);
+                Check.That(pose.Distance <= previous + 1e-6, $"blend {blendSeconds}s: zoom never backs off (t={t:F3}, {previous:F0} → {pose.Distance:F0})");
+                Check.That(pose.Distance >= 200 - 1e-6, $"blend {blendSeconds}s: never closer than the end distance (t={t:F3})");
+                previous = pose.Distance;
+                maxRoll = Math.Max(maxRoll, pose.Roll);
+            }
+            Check.Near(tl.EndPose.Distance, 200, 1e-9, "settles at 200 m");
+            Check.Near(tl.EndPose.Roll, 0, 1e-9, "roll comes back level");
+            // A longer blend rounds off more of the roll peak; it must still tilt and never exceed it.
+            double minPeak = blendSeconds <= 0.2 ? 14 : 5;
+            Check.That(maxRoll > minPeak && maxRoll <= 15 + 1e-9, $"blend {blendSeconds}s: roll tilts then untilts ({maxRoll:F2}°)");
+            double h = Math.Min(blendSeconds, 3) / 2;
+            foreach (double edge in new[] { 3 - h, 3.0, 3 + h })
+            {
+                double before = DistanceRate(tl, edge - 2e-4), after = DistanceRate(tl, edge + 2e-4);
+                Check.That(Math.Abs(after - before) < 0.02 * Math.Max(Math.Abs(before), Math.Abs(after)) + 1,
+                    $"blend {blendSeconds}s: zoom speed continuous at {edge:F2}s ({before:F0} vs {after:F0} m/s)");
+            }
+        }
+    }
+
+    private static double DistanceRate(CutsceneTimeline timeline, double time)
+        => (timeline.Evaluate(time + 1e-5).Distance - timeline.Evaluate(time - 1e-5).Distance) / 2e-5;
 
     /// <summary>Change in camera velocity across <paramref name="time"/> (m/s), from finite differences.</summary>
     private static double VelocityJump(CutsceneTimeline timeline, double time)

@@ -90,12 +90,16 @@ back.
 | Return to start | on | When not leaving the camera, glide back to the pose playback started from (duration/easing). Off = the stock camera snaps back to its own view. |
 | Reference frame / Lock at start / Target radii | Vehicle / off / off | See above. |
 
-**Blending.** Around a boundary the outgoing step is extrapolated past its end at its final
-velocity and the incoming step before its start at its initial velocity; a smoothstep weight
-cross-fades them. Position and velocity stay continuous (verified numerically in
-`camera-saves.tests`). Blending removes the kink between e.g. an **Ease In** zoom (ending fast) and
-an **Ease Out** orbit (starting fast); it cannot invent speed where both sides ease to zero
-(Ease Out → Ease In still slows at the boundary — choose eases accordingly).
+**Blending.** The blend window (centred on the boundary) is replaced by a smooth bridge curve: a
+per-value cubic Hermite from the outgoing step's pose and velocity at the window start to the
+incoming step's pose and velocity at the window end. Position and velocity stay continuous even
+when the steps meet at very different speeds (e.g. an Ease In zoom ending at 900 km/s into an Ease
+Out zoom starting at 100 km/s: the zoom decelerates smoothly through the window). The curve is
+Fritsch–Carlson limited, so a value moving one way (distance during a zoom-in) never overshoots,
+backs off or passes through the target; a value that reverses (+15° then −15° roll) turns round
+smoothly, and a longer blend rounds off more of that peak. Blending cannot invent speed where both
+sides ease to zero (Ease Out → Ease In still slows at the boundary). Verified numerically in
+`camera-saves.tests`.
 
 **Leave camera at end.** The camera stays where the last step put it; nothing is reset.
 - *Fly camera*: it integrates from the live transform, so the exact end pose (roll included) is kept.

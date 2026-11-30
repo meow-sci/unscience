@@ -65,7 +65,7 @@ public partial class CameraControllerOverrideSubmod
         bool scaled = s.ScaleToTargetSize;
         if (ImGui.Checkbox("Target radii##cco_scale", ref scaled)) s.ScaleToTargetSize = scaled;
 
-        UI.Fields.Row("Blend steps", "Smooth speed and direction across step boundaries. Pair Ease In → Ease Out (or Linear) for continuous motion; deliberate cuts are never blended.");
+        UI.Fields.Row("Blend steps", "Bridge each step boundary with a smooth curve so speed and direction change continuously, even when steps meet at very different speeds. Longer = gentler. Never overshoots or backs off; deliberate cuts are never blended.");
         bool blend = s.BlendSteps;
         if (ImGui.Checkbox("##cco_blend", ref blend)) s.BlendSteps = blend;
         if (s.BlendSteps)

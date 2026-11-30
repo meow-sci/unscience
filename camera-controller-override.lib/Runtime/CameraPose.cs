@@ -29,6 +29,14 @@ public readonly record struct CameraPose(
 
     public static CameraPose Lerp(CameraPose a, CameraPose b, double t) => a + (b - a) * t;
 
+    /// <summary>Flatten to [focus x, y, z, distance, azimuth, elevation, roll, yaw, pitch].</summary>
+    public double[] ToComponents()
+        => new[] { Focus.X, Focus.Y, Focus.Z, Distance, Azimuth, Elevation, Roll, LookYaw, LookPitch };
+
+    /// <summary>Inverse of <see cref="ToComponents"/>.</summary>
+    public static CameraPose FromComponents(double[] c)
+        => new(new double3(c[0], c[1], c[2]), c[3], c[4], c[5], c[6], c[7], c[8]);
+
     /// <summary>
     /// Shortest-way variant of <paramref name="target"/> as seen from <paramref name="from"/>:
     /// azimuth and roll are shifted by whole turns so interpolating never spins the long way.
