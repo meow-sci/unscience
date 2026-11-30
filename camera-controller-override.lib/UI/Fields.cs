@@ -1,6 +1,7 @@
 using System;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
+using KSA;
 using MeowSci.CameraControllerOverrideLib.Model;
 using MeowSci.KsaAbstractions;
 
@@ -95,14 +96,35 @@ internal static class Fields
         }
     }
 
-    /// <summary>Button with optional disabled state.</summary>
-    public static bool Button(string label, bool enabled = true, string? tooltip = null)
+    /// <summary>Button with optional disabled state; <paramref name="width"/> 0 = fit the label.</summary>
+    public static bool Button(string label, bool enabled = true, string? tooltip = null, float width = 0f)
     {
         if (!enabled) ImGui.BeginDisabled();
-        bool pressed = ImGui.Button(label);
+        bool pressed = ImGui.Button(label, new float2(width, 0f));
         if (!enabled) ImGui.EndDisabled();
         if (tooltip != null) ImGui.SetItemTooltip(tooltip);
         return pressed && enabled;
+    }
+
+    /// <summary>Width for <paramref name="count"/> equal buttons spanning the available row.</summary>
+    public static float EqualButtonWidth(int count)
+    {
+        float spacing = ImGui.GetStyle().ItemSpacing.X;
+        return Math.Max(1f, (ImGui.GetContentRegionAvail().X - spacing * (count - 1)) / count);
+    }
+
+    /// <summary>Place the next button of an equal-width row on the same line.</summary>
+    public static void NextInRow() => ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X);
+
+    /// <summary>Cancel/discard button with a red background.</summary>
+    public static bool CancelButton(string label, float width = 0f)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(KSAColor.Xkcd.Scarlet));
+        ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(KSAColor.Xkcd.PaleGrey));
+        bool pressed = ImGui.Button(label, new float2(width, 0f));
+        ImGui.PopStyleColor();
+        ImGui.PopStyleColor();
+        return pressed;
     }
 
     /// <summary>Small button with optional disabled state.</summary>

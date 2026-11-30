@@ -14,12 +14,12 @@ public partial class CameraControllerOverrideSubmod
     private void RenderAddStep()
     {
         ImGui.SeparatorText("Add Step");
-        float addWidth = ImGui.CalcTextSize(" + Add... ").X + ImGui.GetStyle().FramePadding.X * 2;
+        float addWidth = ImGui.CalcTextSize(" Add ").X + ImGui.GetStyle().FramePadding.X * 2;
         ImGui.SetNextItemWidth(Math.Max(120f, ImGui.GetContentRegionAvail().X - addWidth - 8f));
         UI.Fields.Combo("##cco_addkind", ref _addKindIndex, AddableNames);
         ImGui.SetItemTooltip(StepKinds.Description(StepKinds.Addable[_addKindIndex]));
         ImGui.SameLine(0, 8);
-        if (ImGui.Button(" + Add... ##cco_add"))
+        if (ImGui.Button(" Add ##cco_add"))
         {
             string context = _editor.IsBuildingGroup ? "Will be added to the group being built." : "Will be appended to the sequence.";
             _stepModal.OpenAdd(StepKinds.Addable[_addKindIndex], context, AddStep);
@@ -64,7 +64,7 @@ public partial class CameraControllerOverrideSubmod
         if (UI.Fields.Button(" Finish Group ##cco_grp_fin", _editor.CanFinishGroup, "Needs at least two steps."))
             _editor.FinishGroup();
         ImGui.SameLine(0, 8);
-        if (ImGui.Button(" Cancel Group ##cco_grp_cancel")) _editor.CancelGroup();
+        if (UI.Fields.CancelButton(" Cancel Group ##cco_grp_cancel")) _editor.CancelGroup();
     }
 
     private void RenderSequence()
@@ -152,7 +152,7 @@ public partial class CameraControllerOverrideSubmod
             ImGui.TableNextColumn();
             ImGui.Indent(28f);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled($"↳ {StepSummary.Describe(step, Settings.ScaleToTargetSize)}");
+            ImGui.TextDisabled($"- {StepSummary.Describe(step, Settings.ScaleToTargetSize)}");
             ImGui.Unindent(28f);
             ImGui.TableNextColumn();
             if (step.Kind != StepKind.Group)

@@ -66,7 +66,7 @@ turn).
 1. **Cutscene** — name, library dropdown, *Save to Library* (overwrites a same-named entry),
    *Load*, *Delete* (confirmed), *New*, rescan.
 2. **Playback** — status, progress, Play / Pause / Resume / Stop. Pause freezes the shot.
-3. **Add Step** — a dropdown of step types and **+ Add...**, which opens that type's modal editor
+3. **Add Step** — a dropdown of step types and **Add**, which opens that type's modal editor
    (OK / Cancel). **Start Group** routes subsequent adds into a pending group (edit/remove its
    steps); **Finish Group** (2+ steps) adds it as one sequence entry; **Cancel Group** discards it.
 4. **Sequence** — one row per step with a summary and buttons: **▶** play from this step,

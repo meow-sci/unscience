@@ -89,24 +89,25 @@ internal sealed class StepEditorModal
 
     private void RenderButtons(CutsceneSettings settings, CutscenePlayer player)
     {
+        float width = Fields.EqualButtonWidth(3);
         bool playing = player.State != PlaybackState.Stopped;
         if (Fields.Button(playing ? " Stop preview ##cco_prev" : " ▶ Preview ##cco_prev", tooltip:
-                "Play just this step from the live camera, then glide back."))
+                "Play just this step from the live camera, then glide back.", width: width))
         {
             if (playing) player.Stop();
             else if (Validate()) player.Preview(_draft!, settings);
         }
 
-        ImGui.SameLine(0, 24);
-        if (ImGui.Button(_isEdit ? " Save ##cco_ok" : " OK ##cco_ok") && Validate())
+        Fields.NextInRow();
+        if (Fields.Button(_isEdit ? " Save ##cco_ok" : " OK ##cco_ok", width: width) && Validate())
         {
             _onConfirm?.Invoke(_draft!);
             ImGui.CloseCurrentPopup();
             Close();
             return;
         }
-        ImGui.SameLine(0, 8);
-        if (ImGui.Button(" Cancel ##cco_cancel"))
+        Fields.NextInRow();
+        if (Fields.CancelButton(" Cancel ##cco_cancel", width))
         {
             ImGui.CloseCurrentPopup();
             Close();

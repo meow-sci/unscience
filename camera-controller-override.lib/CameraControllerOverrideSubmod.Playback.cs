@@ -39,7 +39,7 @@ public partial class CameraControllerOverrideSubmod
         {
             if (ImGui.Button(" ▶ Resume ##cco_resume")) _player.Resume();
         }
-        else if (UI.Fields.Button(" ❚❚ Pause ##cco_pause", state == PlaybackState.Playing)) _player.Pause();
+        else if (UI.Fields.Button(" ■ Pause ##cco_pause", state == PlaybackState.Playing)) _player.Pause();
         ImGui.SameLine(0, 8);
         if (UI.Fields.Button(" ■ Stop ##cco_stop", state != PlaybackState.Stopped)) _player.Stop();
         UI.Fields.Message(_player.StatusMessage, isError: true);

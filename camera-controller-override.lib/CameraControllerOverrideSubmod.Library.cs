@@ -50,7 +50,7 @@ public partial class CameraControllerOverrideSubmod
         ImGui.SameLine(0, 8);
         if (ImGui.Button(" New ##cco_new")) NewCutscene();
         ImGui.SameLine(0, 8);
-        if (ImGui.Button(" ⟳ ##cco_librefresh")) RefreshLibrary();
+        if (ImGui.Button(" Refresh ##cco_librefresh")) RefreshLibrary();
         ImGui.SetItemTooltip("Rescan the library folder.");
 
         UI.Fields.Message(_libraryMessage, _libraryMessageIsError);
@@ -93,7 +93,8 @@ public partial class CameraControllerOverrideSubmod
         if (!ImGui.BeginPopupModal(DeletePopupId, ref open, ImGuiWindowFlags.AlwaysAutoResize)) return;
         ImGui.Text($"Delete '{_pendingDelete ?? ""}' from the library?");
         ImGui.Spacing();
-        if (ImGui.Button(" Delete ##cco_delyes") && _pendingDelete != null)
+        float width = UI.Fields.EqualButtonWidth(2);
+        if (UI.Fields.Button(" Delete ##cco_delyes", width: width) && _pendingDelete != null)
         {
             string? error = _library.Delete(_pendingDelete);
             SetLibraryMessage(error ?? $"Deleted '{_pendingDelete}'.", error != null);
@@ -102,8 +103,8 @@ public partial class CameraControllerOverrideSubmod
             RefreshLibrary();
             ImGui.CloseCurrentPopup();
         }
-        ImGui.SameLine(0, 8);
-        if (ImGui.Button(" Cancel ##cco_delno"))
+        UI.Fields.NextInRow();
+        if (UI.Fields.CancelButton(" Cancel ##cco_delno", width))
         {
             _pendingDelete = null;
             ImGui.CloseCurrentPopup();
