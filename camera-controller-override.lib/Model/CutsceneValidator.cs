@@ -3,7 +3,7 @@ using System;
 namespace MeowSci.CameraControllerOverrideLib.Model;
 
 /// <summary>
-/// Range checks shared by the step modal, scene-save restore and library loading. Every number
+/// Range checks shared by the step editor, scene-save restore and library loading. Every number
 /// that reaches playback has passed through here.
 /// </summary>
 public static class CutsceneValidator

@@ -9,7 +9,7 @@ using MeowSci.KsaAbstractions;
 namespace MeowSci.CameraControllerOverrideLib;
 
 /// <summary>
-/// Camera cutscene designer: author a sequence of target-relative camera steps in modal
+/// Camera cutscene designer: author a sequence of target-relative camera steps in floating
 /// editors, play it on the main camera, and keep it in the scene save and/or the global library.
 /// </summary>
 public partial class CameraControllerOverrideSubmod : ISubmod
@@ -20,7 +20,7 @@ public partial class CameraControllerOverrideSubmod : ISubmod
     private readonly CutscenePlayer _player = new();
     private readonly CutsceneEditor _editor = new();
     private readonly CutsceneLibrary _library = new();
-    private readonly StepEditorModal _stepModal = new();
+    private readonly StepEditorWindow _stepEditor = new();
     private string? _sequenceMessage;
 
     public CameraControllerOverrideSubmod() => SetCutscene(new Cutscene(), null);
@@ -65,6 +65,11 @@ public partial class CameraControllerOverrideSubmod : ISubmod
     public void RenderContent()
     {
         SubmodUI.BeginContentArea("##cco_content");
+        // While a step editor is open the rest of the UI is locked, like a modal, but without a
+        // screen overlay so the game view stays visible and interactive for previews/capture.
+        bool editing = _stepEditor.IsOpen;
+        bool hostFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
+        ImGui.BeginDisabled(editing);
         RenderLibrary();
         ImGui.Spacing();
         RenderPlayback();
@@ -74,8 +79,8 @@ public partial class CameraControllerOverrideSubmod : ISubmod
         RenderSequence();
         ImGui.Spacing();
         RenderSettings();
-        // Same ID scope as the buttons that open it.
-        _stepModal.Render(Settings, _player);
+        ImGui.EndDisabled();
+        _stepEditor.Render(Settings, _player, editing && hostFocused);
         SubmodUI.EndContentArea();
     }
 }

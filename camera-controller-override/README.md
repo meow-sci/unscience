@@ -66,15 +66,19 @@ turn).
 1. **Cutscene** — name, library dropdown, *Save to Library* (overwrites a same-named entry),
    *Load*, *Delete* (confirmed), *New*, rescan.
 2. **Playback** — status, progress, Play / Pause / Resume / Stop. Pause freezes the shot.
-3. **Add Step** — a dropdown of step types and **Add**, which opens that type's modal editor
+3. **Add Step** — a dropdown of step types and **Add**, which opens that type's floating editor window
    (OK / Cancel). **Start Group** routes subsequent adds into a pending group (edit/remove its
    steps); **Finish Group** (2+ steps) adds it as one sequence entry; **Cancel Group** discards it.
 4. **Sequence** — one row per step with a summary and buttons: **▶** play from this step,
-   **Edit** (same modal, pre-filled, Save / Cancel), **-** / **+** move earlier/later (a group moves
+   **Edit** (same editor window, pre-filled, Save / Cancel), **-** / **+** move earlier/later (a group moves
    as a unit), **✕** remove. Group members are listed under their group with Edit / ✕.
 5. **Cutscene Settings** — frame, lock, distance unit, blending, end behaviour.
 
-The modal has **▶ Preview**: plays just the draft step from the live camera and glides back.
+The editor is a normal floating window, not a dimming modal: while it is open the rest of the
+cutscene UI is locked and the editor stays in front of it, but the game view stays fully visible and
+the camera can still be dragged to frame a shot for *Capture*. Its action row is Preview / OK (Save)
+/ Cancel (red), equal width. **▶ Preview** plays just the draft step from the live camera and glides
+back.
 
 ## Global settings
 
@@ -108,7 +112,7 @@ needs nothing.
 | `Runtime/` | `CameraPose`, `PoseGeometry`, `AngleMath`, `StepRuntime` + per-kind runtimes, `CutsceneTimeline` (chaining, blending, return) | `Brutal.Numerics` only |
 | `Persistence/` | `SavedCameraSequence` + `CameraSaveMapper` (scene save), `SavedAnimation` (legacy migration), `CutsceneLibrary` | none |
 | `Game/` | `TargetFrame` (frame resolution), `CameraRig` (read/write camera), `OrbitHandback`, `LiveCamera` | KSA |
-| `UI/` | `StepEditorModal`, `StepFields`, `Fields` | ImGui |
+| `UI/` | `StepEditorWindow`, `StepFields`, `Fields` | ImGui |
 | root | `CameraControllerOverrideSubmod` (+ `.Sequence/.Playback/.Library/.Saves` partials), `CutscenePlayer`, `CameraControllerOverridePatches` | KSA |
 
 - **`CutscenePlayer`** — Play/Preview/Pause/Resume/Stop; on the first frame builds a

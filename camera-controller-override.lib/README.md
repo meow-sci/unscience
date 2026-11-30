@@ -8,7 +8,7 @@ settings and architecture.
 - `Runtime/` — pose math, step runtimes and the blended timeline (`Brutal.Numerics` only)
 - `Persistence/` — scene-save mapper (incl. legacy keyframe migration) and the global library
 - `Game/` — target frames, camera read/write, orbit-camera hand-back
-- `UI/` — step editor modal and form helpers
+- `UI/` — floating step editor window and form helpers
 
 ## Scene saves
 

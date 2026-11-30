@@ -6,15 +6,21 @@ using MeowSci.CameraControllerOverrideLib.Model;
 namespace MeowSci.CameraControllerOverrideLib.UI;
 
 /// <summary>
-/// Modal editor for one step. Works on a detached draft: OK/Save hands the draft to the caller,
-/// Cancel discards it, so the cutscene never sees half-edited values.
+/// Floating editor window for one step. Behaves like a modal for the cutscene UI (the host
+/// disables its own content and keeps this window in front while it is open) but draws no
+/// screen-dimming overlay and does not capture input outside itself, so the game view stays
+/// visible for previews and the camera can still be framed with the mouse for Capture.
+/// Works on a detached draft: OK/Save hands the draft to the caller, Cancel discards it, so the
+/// cutscene never sees half-edited values.
 /// </summary>
-internal sealed class StepEditorModal
+internal sealed class StepEditorWindow
 {
-    private const string PopupId = "###cco_step_editor";
+    private const string WindowId = "###cco_step_editor";
+    private const ImGuiWindowFlags Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse
+        | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoDocking;
     /// <summary>Preferred form width: wide enough that every label fits on one line.</summary>
     private const float PreferredFormWidth = 1380f;
-    /// <summary>Margin kept free around the modal on small screens.</summary>
+    /// <summary>Margin kept free around the window on small screens.</summary>
     private const float ScreenMargin = 80f;
 
     private CameraStep? _draft;
@@ -46,35 +52,46 @@ internal sealed class StepEditorModal
         _openRequested = true;
     }
 
-    /// <summary>Render every frame from the same ImGui ID scope the modal was opened in.</summary>
-    public void Render(CutsceneSettings settings, CutscenePlayer player)
+    /// <summary>
+    /// Render every frame while open. Call outside any disabled scope.
+    /// </summary>
+    /// <param name="hostFocused">The host window was clicked/focused this frame: bring the editor back in front of it.</param>
+    public void Render(CutsceneSettings settings, CutscenePlayer player, bool hostFocused)
     {
         if (_draft == null) return;
         if (_openRequested)
         {
-            ImGui.OpenPopup(PopupId);
+            var viewport = ImGui.GetMainViewport();
+            ImGui.SetNextWindowPos(viewport.Pos + viewport.Size * 0.5f, ImGuiCond.Always, new float2(0.5f, 0.5f));
+            ImGui.SetNextWindowFocus();
             _openRequested = false;
         }
-
-        string title = $"{(_isEdit ? "Edit" : "Add")} {StepKinds.DisplayName(_draft.Kind)}{PopupId}";
-        bool open = true;
-        if (!ImGui.BeginPopupModal(title, ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        else if (hostFocused)
         {
-            if (!open) Close();
-            return;
+            ImGui.SetNextWindowFocus();
         }
 
+        string title = $"{(_isEdit ? "Edit" : "Add")} {StepKinds.DisplayName(_draft.Kind)}{WindowId}";
+        bool open = true;
+        if (ImGui.Begin(title, ref open, Flags)) RenderBody(settings, player);
+        ImGui.End();
+        if (!open) Close();
+    }
+
+    private void RenderBody(CutsceneSettings settings, CutscenePlayer player)
+    {
+        var draft = _draft!;
         float formWidth = FormWidth();
         ImGui.PushTextWrapPos(formWidth);
-        ImGui.TextDisabled(StepKinds.Description(_draft.Kind));
+        ImGui.TextDisabled(StepKinds.Description(draft.Kind));
         if (_context.Length > 0) ImGui.TextDisabled(_context);
         ImGui.PopTextWrapPos();
         ImGui.Spacing();
 
         if (Fields.BeginForm("##cco_step_form", formWidth))
         {
-            StepFields.Render(_draft, settings, ref _captureError);
-            StepFields.RenderTiming(_draft);
+            StepFields.Render(draft, settings, ref _captureError);
+            StepFields.RenderTiming(draft);
             Fields.EndForm();
         }
 
@@ -84,7 +101,6 @@ internal sealed class StepEditorModal
         ImGui.Separator();
         ImGui.Spacing();
         RenderButtons(settings, player);
-        ImGui.EndPopup();
     }
 
     private void RenderButtons(CutsceneSettings settings, CutscenePlayer player)
@@ -102,16 +118,12 @@ internal sealed class StepEditorModal
         if (Fields.Button(_isEdit ? " Save ##cco_ok" : " OK ##cco_ok", width: width) && Validate())
         {
             _onConfirm?.Invoke(_draft!);
-            ImGui.CloseCurrentPopup();
             Close();
             return;
         }
         Fields.NextInRow();
         if (Fields.CancelButton(" Cancel ##cco_cancel", width))
-        {
-            ImGui.CloseCurrentPopup();
             Close();
-        }
     }
 
     /// <summary>Preferred width, shrunk to fit the game window.</summary>

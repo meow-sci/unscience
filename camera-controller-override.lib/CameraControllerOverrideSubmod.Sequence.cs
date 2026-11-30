@@ -22,7 +22,7 @@ public partial class CameraControllerOverrideSubmod
         if (ImGui.Button(" Add ##cco_add"))
         {
             string context = _editor.IsBuildingGroup ? "Will be added to the group being built." : "Will be appended to the sequence.";
-            _stepModal.OpenAdd(StepKinds.Addable[_addKindIndex], context, AddStep);
+            _stepEditor.OpenAdd(StepKinds.Addable[_addKindIndex], context, AddStep);
         }
 
         ImGui.Spacing();
@@ -55,7 +55,7 @@ public partial class CameraControllerOverrideSubmod
             ImGui.BulletText(StepSummary.Describe(pending[i], Settings.ScaleToTargetSize));
             ImGui.SameLine(0, 12);
             if (ImGui.SmallButton("Edit"))
-                _stepModal.OpenEdit(pending[child], "Step in the group being built.", s => pending[child] = s);
+                _stepEditor.OpenEdit(pending[child], "Step in the group being built.", s => pending[child] = s);
             ImGui.SameLine(0, 6);
             if (ImGui.SmallButton("✕")) pending.RemoveAt(i--);
             ImGui.PopID();
@@ -116,7 +116,7 @@ public partial class CameraControllerOverrideSubmod
         if (step.Kind != StepKind.Group)
         {
             if (ImGui.SmallButton("Edit"))
-                _stepModal.OpenEdit(step, $"Step {index + 1} of the sequence.", s => _editor.Replace(index, s));
+                _stepEditor.OpenEdit(step, $"Step {index + 1} of the sequence.", s => _editor.Replace(index, s));
             ImGui.SameLine(0, 6);
         }
         if (UI.Fields.SmallButton("-", index > 0, "Move earlier"))
@@ -158,7 +158,7 @@ public partial class CameraControllerOverrideSubmod
             if (step.Kind != StepKind.Group)
             {
                 if (ImGui.SmallButton("Edit"))
-                    _stepModal.OpenEdit(step, $"Part of group {index + 1}.", s => _editor.ReplaceChild(index, child, s));
+                    _stepEditor.OpenEdit(step, $"Part of group {index + 1}.", s => _editor.ReplaceChild(index, child, s));
                 ImGui.SameLine(0, 6);
             }
             bool removed = ImGui.SmallButton("✕");

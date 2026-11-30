@@ -54,7 +54,7 @@ public static class StepKinds
         _ => kind.ToString(),
     };
 
-    /// <summary>One-line explanation shown in the add dropdown and modal.</summary>
+    /// <summary>One-line explanation shown in the add dropdown and step editor.</summary>
     public static string Description(StepKind kind) => kind switch
     {
         StepKind.Zoom => "Move between a start and end distance from the target, optionally sweeping the viewing angle.",
