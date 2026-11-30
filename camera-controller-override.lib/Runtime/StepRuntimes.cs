@@ -39,21 +39,53 @@ internal sealed class ZoomRuntime : StepRuntime
     protected override CameraPose EvaluateAt(double t, double eased) => CameraPose.Lerp(_from, _to, eased);
 }
 
-/// <summary>Orbit / LoopyOrbit: azimuth sweep around the frame's up axis, optional elevation wave.</summary>
+/// <summary>
+/// Orbit / LoopyOrbit: the camera circles the focus around its own (rolled) up axis at the start
+/// of the step, which is always perpendicular to the line of sight, so the camera always travels
+/// a full circle around the target whatever the frame (a frame-axis azimuth sweep degenerates to
+/// an on-the-spot spin when the camera sits near that axis). Positive degrees move the camera to
+/// its right. Loopy adds a wave that tilts the camera above/below the orbit plane.
+/// </summary>
 internal sealed class OrbitRuntime : StepRuntime
 {
+    private double3 _axis, _offset, _forward, _up;
+    private double _azimuthRate;
+
     public OrbitRuntime(CameraStep step) : base(step) { }
+
+    protected override void OnBegin(CameraPose start)
+    {
+        var camera = PoseGeometry.ToVectors(start);
+        double3 toFocus = PoseGeometry.ViewDirection(start.Azimuth, start.Elevation);
+        _axis = AngleMath.Rotate(PoseGeometry.LevelUp(start.Azimuth, start.Elevation), toFocus, start.Roll);
+        _offset = camera.Position - start.Focus;
+        _forward = camera.Forward;
+        _up = camera.Up;
+        // Unwrap hint: when the orbit is roughly horizontal in the frame, azimuth advances with the sweep.
+        double alignment = _axis.Z;
+        _azimuthRate = Math.Abs(alignment) > 0.3 ? Math.Sign(alignment) : 0.0;
+    }
 
     protected override CameraPose EvaluateAt(double t, double eased)
     {
         double swept = Step.OrbitDegrees * eased;
-        var pose = StartPose with { Azimuth = StartPose.Azimuth + swept };
-        if (Step.Kind != StepKind.LoopyOrbit) return pose;
+        double3 offset = AngleMath.Rotate(_offset, _axis, swept);
+        double3 forward = AngleMath.Rotate(_forward, _axis, swept);
+        double3 up = AngleMath.Rotate(_up, _axis, swept);
 
-        // The wave follows the swept angle and fades in/out so the step starts and ends level.
-        double phase = swept / Step.LoopIntervalDegrees * 2.0 * Math.PI;
-        double wave = Math.Sin(phase) * Step.LoopAmplitudeDegrees * Math.Sin(Math.PI * t);
-        return pose with { Elevation = PoseGeometry.ClampElevation(StartPose.Elevation + wave) };
+        if (Step.Kind == StepKind.LoopyOrbit)
+        {
+            // The wave follows the swept angle and fades in/out so the step starts and ends on the orbit plane.
+            double phase = swept / Step.LoopIntervalDegrees * 2.0 * Math.PI;
+            double wave = Math.Sin(phase) * Step.LoopAmplitudeDegrees * Math.Sin(Math.PI * t);
+            double3 tilt = AngleMath.NormalizeOr(double3.Cross(offset, _axis), double3.Cross(forward, up));
+            offset = AngleMath.Rotate(offset, tilt, wave);
+            forward = AngleMath.Rotate(forward, tilt, wave);
+            up = AngleMath.Rotate(up, tilt, wave);
+        }
+
+        return PoseGeometry.FromCamera(StartPose.Focus + offset, forward, double3.Cross(forward, up), StartPose.Focus,
+            StartPose.Azimuth + swept * _azimuthRate, StartPose.Roll);
     }
 }
 

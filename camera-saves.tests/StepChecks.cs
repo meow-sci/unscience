@@ -64,15 +64,41 @@ internal static class StepChecks
         var orbit = CameraStep.CreateDefault(StepKind.Orbit);
         orbit.OrbitDegrees = -90;
         var orbitRun = Begin(orbit, start);
-        Check.Near(orbitRun.EndPose.Azimuth, -80, 1e-9, "orbit sweeps azimuth");
-        Check.Near(orbitRun.Evaluate(orbit.Duration / 2).Distance, 80, 1e-9, "orbit keeps distance");
+        var orbitStart = PoseGeometry.ToVectors(start);
+        var orbitEnd = PoseGeometry.ToVectors(orbitRun.EndPose);
+        Check.Near(orbitRun.Evaluate(orbit.Duration / 2).Distance, 80, 1e-6, "orbit keeps distance");
+        Check.Near((orbitEnd.Position - orbitStart.Position).Length(), 80 * Math.Sqrt(2), 1e-6, "orbit -90° travels a quarter circle");
+        Check.Near(double3.Dot(orbitEnd.Position, orbitStart.Right), -80, 1e-6, "negative orbit moves the camera to its left");
+        Check.Near(double3.Dot(orbitEnd.Forward, double3.Normalize(-orbitEnd.Position)), 1, 1e-9, "orbit keeps looking at the target");
+        Check.Near(orbitRun.EndPose.Azimuth, -80, 1e-6, "level orbit sweeps frame azimuth");
+
+        // Regression: camera on the frame's up axis must still travel around the target, not spin in place.
+        foreach (double elevation in new[] { 89.9, -89.9, 71 })
+        {
+            var overhead = Check.Pose(50, -70, elevation, roll: 30);
+            var spin = CameraStep.CreateDefault(StepKind.Orbit);
+            spin.OrbitDegrees = 180;
+            var spinRun = Begin(spin, overhead);
+            double3 from = PoseGeometry.Position(overhead), to = PoseGeometry.Position(spinRun.EndPose);
+            Check.Near((to - from).Length(), 100, 1e-3, $"orbit at elevation {elevation} crosses to the far side");
+            Check.Near(PoseGeometry.Position(spinRun.Evaluate(spin.Duration / 2)).Length(), 50, 1e-3, "orbit stays on its circle");
+        }
 
         var loopy = CameraStep.CreateDefault(StepKind.LoopyOrbit);
         var loopyRun = Begin(loopy, start);
-        Check.Near(loopyRun.EndPose.Elevation, start.Elevation, 1e-9, "loopy ends level");
+        var flat = CameraStep.CreateDefault(StepKind.Orbit);
+        (flat.OrbitDegrees, flat.Duration, flat.Easing) = (loopy.OrbitDegrees, loopy.Duration, loopy.Easing);
+        var flatRun = Begin(flat, start);
+        Check.Near(PoseGeometry.Position(loopyRun.EndPose), PoseGeometry.Position(flatRun.EndPose), 1e-6, "loopy ends on the orbit plane");
         bool waved = false;
-        for (double t = 0; t < loopy.Duration; t += 0.1) waved |= Math.Abs(loopyRun.Evaluate(t).Elevation - start.Elevation) > 1;
-        Check.That(waved, "loopy waves elevation");
+        double3 axis = PoseGeometry.LevelUp(start.Azimuth, start.Elevation);
+        for (double t = 0; t < loopy.Duration; t += 0.1)
+        {
+            double3 lp = PoseGeometry.Position(loopyRun.Evaluate(t)), fp = PoseGeometry.Position(flatRun.Evaluate(t));
+            Check.Near(lp.Length(), 80, 1e-6, "loopy keeps distance");
+            waved |= Math.Abs(double3.Dot(lp - fp, axis)) > 1;
+        }
+        Check.That(waved, "loopy waves across the orbit plane");
 
         var pan = CameraStep.CreateDefault(StepKind.Pan);
         (pan.PanRight, pan.PanUp, pan.PanForward) = (10, 0, 0);
@@ -102,7 +128,7 @@ internal static class StepChecks
         group.Children.Add(groupZoom);
         var groupRun = Begin(group, start);
         Check.Near(groupRun.Duration, groupZoom.Duration, 1e-9, "group lasts as long as its longest child");
-        Check.Near(groupRun.EndPose.Azimuth, -80, 1e-9, "group keeps orbit change");
+        Check.Near(groupRun.EndPose.Azimuth, orbitRun.EndPose.Azimuth, 1e-6, "group keeps orbit change");
         Check.Near(groupRun.EndPose.Distance, 40, 1e-9, "group keeps zoom change");
     }
 }

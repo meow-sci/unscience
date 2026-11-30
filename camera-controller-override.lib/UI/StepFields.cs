@@ -21,15 +21,15 @@ internal static class StepFields
                 RenderZoom(step, settings, unit, ref captureError);
                 break;
             case StepKind.Orbit:
-                Fields.Row("Orbit (°)", "Degrees around the target's up axis. Negative = clockwise seen from above.");
+                Fields.Row("Orbit (°)", "Degrees around the target. Positive moves the camera to its right, negative to its left.");
                 Double("##orbit", step, s => s.OrbitDegrees, (s, v) => s.OrbitDegrees = v, 1f, -36000, 36000, "%.0f");
                 break;
             case StepKind.LoopyOrbit:
-                Fields.Row("Orbit (°)", "Degrees around the target's up axis.");
+                Fields.Row("Orbit (°)", "Degrees around the target. Positive moves the camera to its right, negative to its left.");
                 Double("##orbit", step, s => s.OrbitDegrees, (s, v) => s.OrbitDegrees = v, 1f, -36000, 36000, "%.0f");
                 Fields.Row("Wave every (°)", "Degrees of orbit per full up-and-down wave.");
                 Double("##loopint", step, s => s.LoopIntervalDegrees, (s, v) => s.LoopIntervalDegrees = v, 1f, 1, 3600, "%.0f");
-                Fields.Row("Wave height (°)", "Elevation swing either side of the starting elevation.");
+                Fields.Row("Wave height (°)", "How far the camera swings above/below the orbit plane.");
                 Double("##loopamp", step, s => s.LoopAmplitudeDegrees, (s, v) => s.LoopAmplitudeDegrees = v, 0.5f, 0, 89, "%.1f");
                 break;
             case StepKind.Pan:

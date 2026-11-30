@@ -12,9 +12,9 @@ public enum StepKind
     Spiral = 1,
     /// <summary>Zoom whose focus point moves from the target centre to a target-relative offset.</summary>
     ZoomToOffset = 2,
-    /// <summary>Sweep around the target's up axis at constant distance and elevation.</summary>
+    /// <summary>Circle the target around the camera's own up axis at constant distance.</summary>
     Orbit = 3,
-    /// <summary>Orbit with an elevation wave.</summary>
+    /// <summary>Orbit with a wave above/below the orbit plane.</summary>
     LoopyOrbit = 4,
     /// <summary>Truck/pedestal the camera along its own axes while it keeps looking at the focus.</summary>
     Pan = 5,
@@ -60,8 +60,8 @@ public static class StepKinds
         StepKind.Zoom => "Move between a start and end distance from the target, optionally sweeping the viewing angle.",
         StepKind.Spiral => "Zoom while rolling the camera around its line of sight.",
         StepKind.ZoomToOffset => "Zoom while the focus point slides from the target centre to an offset on the target.",
-        StepKind.Orbit => "Circle the target at constant distance and elevation.",
-        StepKind.LoopyOrbit => "Circle the target while the elevation waves up and down.",
+        StepKind.Orbit => "Circle around the target (sideways from the camera's point of view) at constant distance.",
+        StepKind.LoopyOrbit => "Circle around the target while the camera waves above and below the orbit.",
         StepKind.Pan => "Slide the camera along its own right/up/forward axes while it keeps watching the focus.",
         StepKind.Rotate => "Turn the view (yaw/pitch) without moving the camera.",
         StepKind.Shake => "Head-shake that settles back on the original view.",

@@ -21,7 +21,9 @@ internal static class TimelineChecks
         Check.Near(hard.Duration, 7, 1e-9, "duration is the sum of steps");
         Check.SamePose(hard.Evaluate(3), hard.Evaluate(3 - 1e-9), 1e-6, "steps chain end-to-start");
         Check.Near(hard.EndPose.Distance, 50, 1e-9, "orbit continues at the zoom's end distance");
-        Check.Near(hard.EndPose.Azimuth, 120, 1e-9, "orbit sweeps from the zoom's end");
+        double3 zoomEnd = PoseGeometry.Position(hard.Evaluate(3)), orbitEnd = PoseGeometry.Position(hard.EndPose);
+        Check.Near(Math.Acos(double3.Dot(zoomEnd, orbitEnd) / (zoomEnd.Length() * orbitEnd.Length())) * 180 / Math.PI, 120, 1e-6,
+            "orbit sweeps 120° around the target from the zoom's end");
 
         var blended = new CutsceneTimeline(steps, 0, start, 1, new CutsceneSettings { BlendSteps = true, BlendSeconds = 0.2, ReturnToStart = false });
         Check.SamePose(blended.EndPose, hard.EndPose, 1e-9, "blending does not change the end shot");

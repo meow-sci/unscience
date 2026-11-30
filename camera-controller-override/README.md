@@ -42,8 +42,8 @@ Shown in Unscience as **Camera Animations** (standalone dev host: F11 window).
 | Zoom | Move from a **start distance** to an **end distance** (fixed, independent of duration) | Start from current camera *or* explicit start; optional start/end azimuth+elevation |
 | Spiral Zoom | Zoom + roll around the line of sight | Zoom settings + roll degrees |
 | Zoom To Offset | Zoom while the focus slides from the target centre to a target-relative point | Zoom settings + focus X/Y/Z (frame axes) |
-| Orbit | Sweep azimuth at constant distance/elevation | Degrees (negative = clockwise) |
-| Loopy Orbit | Orbit with an elevation wave that starts and ends level | Degrees, wave interval, wave height (°) |
+| Orbit | Circle the target around the camera's own up axis at constant distance — always travels around the target, from any viewpoint in any frame | Degrees (positive = camera moves to its right) |
+| Loopy Orbit | Orbit with a wave above/below the orbit plane that starts and ends on the plane | Degrees, wave interval, wave height (°) |
 | Pan | Slide along the camera's own right/up/forward axes while it keeps watching the focus | Right/Up/Forward distance |
 | Rotate | Turn the view (yaw/pitch) without moving | Yaw (+ right), pitch (+ up) |
 | Shake | Head-shake that settles back on the original view | Count, amplitude |

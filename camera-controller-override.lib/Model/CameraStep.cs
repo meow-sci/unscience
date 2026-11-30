@@ -47,7 +47,7 @@ public sealed class CameraStep
     public double OrbitDegrees { get; set; } = 360;
     /// <summary>LoopyOrbit: degrees of orbit per full elevation wave.</summary>
     public double LoopIntervalDegrees { get; set; } = 90;
-    /// <summary>LoopyOrbit: elevation wave amplitude.</summary>
+    /// <summary>LoopyOrbit: wave amplitude above/below the orbit plane.</summary>
     public double LoopAmplitudeDegrees { get; set; } = 15;
 
     // ---- pan (camera axes at step start) ----
