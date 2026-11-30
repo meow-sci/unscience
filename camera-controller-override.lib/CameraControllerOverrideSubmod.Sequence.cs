@@ -54,9 +54,10 @@ public partial class CameraControllerOverrideSubmod
             ImGui.PushID($"pg{i}");
             ImGui.BulletText(StepSummary.Describe(pending[i], Settings.ScaleToTargetSize));
             ImGui.SameLine(0, 12);
+            AlignButtonGroupRight(ChildRowButtons);
             if (ImGui.SmallButton(" Edit "))
                 _stepEditor.OpenEdit(pending[child], "Step in the group being built.", s => pending[child] = s);
-            ImGui.SameLine(0, 6);
+            ImGui.SameLine(0, RowButtonSpacing);
             if (ImGui.SmallButton(" ✕ ")) pending.RemoveAt(i--);
             ImGui.PopID();
         }
@@ -80,10 +81,12 @@ public partial class CameraControllerOverrideSubmod
         int playing = _player.State != PlaybackState.Stopped ? _player.CurrentStepIndex : -1;
         ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new float2(6f, 4f));
         var flags = ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoPadOuterX | ImGuiTableFlags.RowBg;
-        if (ImGui.BeginTable("##cco_seq", 2, flags))
+        // Explicit outer width + a fixed button column sized to the widest button group keeps every
+        // row's buttons pinned to the right edge; long descriptions clip inside their own column.
+        if (ImGui.BeginTable("##cco_seq", 2, flags, new float2(ImGui.GetContentRegionAvail().X, 0f)))
         {
             ImGui.TableSetupColumn("##desc", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn("##btns", ImGuiTableColumnFlags.WidthFixed);
+            ImGui.TableSetupColumn("##btns", ImGuiTableColumnFlags.WidthFixed, ButtonGroupWidth(StepRowButtons));
             for (int i = 0; i < steps.Count; i++)
             {
                 ImGui.PushID($"s{i}");
@@ -110,27 +113,28 @@ public partial class CameraControllerOverrideSubmod
         else ImGui.Text(text);
 
         ImGui.TableNextColumn();
+        AlignButtonGroupRight(step.Kind == StepKind.Group ? GroupRowButtons : StepRowButtons);
         if (ImGui.SmallButton(" ▶ ")) _player.Play(_editor.Cutscene, index);
         ImGui.SetItemTooltip("Play from this step (starting at the live camera).");
-        ImGui.SameLine(0, 6);
+        ImGui.SameLine(0, RowButtonSpacing);
         if (step.Kind != StepKind.Group)
         {
             if (ImGui.SmallButton(" Edit "))
                 _stepEditor.OpenEdit(step, $"Step {index + 1} of the sequence.", s => _editor.Replace(index, s));
-            ImGui.SameLine(0, 6);
+            ImGui.SameLine(0, RowButtonSpacing);
         }
         if (UI.Fields.SmallButton(" - ", index > 0, "Move earlier"))
         {
             _editor.Move(index, -1);
             return true;
         }
-        ImGui.SameLine(0, 6);
+        ImGui.SameLine(0, RowButtonSpacing);
         if (UI.Fields.SmallButton(" + ", index < steps.Count - 1, "Move later"))
         {
             _editor.Move(index, 1);
             return true;
         }
-        ImGui.SameLine(0, 6);
+        ImGui.SameLine(0, RowButtonSpacing);
         if (ImGui.SmallButton(" ✕ "))
         {
             _editor.Remove(index);
@@ -155,11 +159,12 @@ public partial class CameraControllerOverrideSubmod
             ImGui.TextDisabled($"- {StepSummary.Describe(step, Settings.ScaleToTargetSize)}");
             ImGui.Unindent(28f);
             ImGui.TableNextColumn();
+            AlignButtonGroupRight(step.Kind == StepKind.Group ? RemoveOnlyButtons : ChildRowButtons);
             if (step.Kind != StepKind.Group)
             {
                 if (ImGui.SmallButton(" Edit "))
                     _stepEditor.OpenEdit(step, $"Part of group {index + 1}.", s => _editor.ReplaceChild(index, child, s));
-                ImGui.SameLine(0, 6);
+                ImGui.SameLine(0, RowButtonSpacing);
             }
             bool removed = ImGui.SmallButton(" ✕ ");
             ImGui.SetItemTooltip("Remove from the group");
@@ -171,5 +176,26 @@ public partial class CameraControllerOverrideSubmod
             }
         }
         return false;
+    }
+
+    private const float RowButtonSpacing = 6f;
+    private static readonly string[] StepRowButtons = { " ▶ ", " Edit ", " - ", " + ", " ✕ " };
+    private static readonly string[] GroupRowButtons = { " ▶ ", " - ", " + ", " ✕ " };
+    private static readonly string[] ChildRowButtons = { " Edit ", " ✕ " };
+    private static readonly string[] RemoveOnlyButtons = { " ✕ " };
+
+    /// <summary>Width of a row of small buttons with the given labels.</summary>
+    private static float ButtonGroupWidth(string[] labels)
+    {
+        float padding = ImGui.GetStyle().FramePadding.X * 2f, width = 0f;
+        foreach (string label in labels) width += ImGui.CalcTextSize(label).X + padding;
+        return width + RowButtonSpacing * (labels.Length - 1);
+    }
+
+    /// <summary>Move the cursor so a button group of <paramref name="labels"/> ends at the cell's right edge.</summary>
+    private static void AlignButtonGroupRight(string[] labels)
+    {
+        float slack = ImGui.GetContentRegionAvail().X - ButtonGroupWidth(labels);
+        if (slack > 0f) ImGui.SetCursorPosX(ImGui.GetCursorPosX() + slack);
     }
 }
