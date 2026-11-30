@@ -7,7 +7,8 @@ serializer) and checks:
 - pose geometry conventions and 200 random pose ↔ camera-vector round trips
 - every step kind: fixed start/end distances independent of duration, angle sweeps (explicit vs
   shortest-way), target-radius scaling, roll, focus offset, orbit/loopy, pan axes, rotate, shake
-  settling, hold, group composition
+  settling, hold, group composition, Move (keep / set to the short way / change by, look at target,
+  distance never through the target)
 - timelines: chaining, blend position and velocity continuity, cuts left unblended,
   return-to-start, hold-at-end, play-from-step; a large speed-mismatch spiral sequence (1,000,000 →
   100,000 → 200 m) never backs off, passes the target or loses speed continuity at 0.2–2 s blends

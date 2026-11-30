@@ -55,6 +55,7 @@ public abstract class StepRuntime
         StepKind.Pan => new PanRuntime(step),
         StepKind.Rotate or StepKind.Shake or StepKind.Hold => new LookRuntime(step),
         StepKind.Group => new GroupRuntime(step),
+        StepKind.Move => new MoveRuntime(step),
         _ => throw new InvalidOperationException($"Unsupported camera step {step.Kind}."),
     };
 }

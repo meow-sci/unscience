@@ -51,6 +51,7 @@ public static class CutsceneValidator
             StepKind.Shake => step.ShakeCount is < 1 or > 1000 ? "Shake count must be 1-1000."
                 : !InRange(step.ShakeAmplitudeDegrees, 0, 45) ? "Shake amplitude must be 0-45°." : null,
             StepKind.Hold => null,
+            StepKind.Move => CheckMove(step),
             _ => "Unsupported step.",
         };
     }
@@ -67,6 +68,20 @@ public static class CutsceneValidator
         if (!Finite(step.RollDegrees, 360000)) return "Roll degrees out of range.";
         if (!Finite(step.FocusX, MaxDistance) || !Finite(step.FocusY, MaxDistance) || !Finite(step.FocusZ, MaxDistance))
             return "Focus offset out of range.";
+        return null;
+    }
+
+    private static string? CheckMove(CameraStep step)
+    {
+        if (!Enum.IsDefined(step.MoveDistanceMode) || !Enum.IsDefined(step.MoveAzimuthMode)
+            || !Enum.IsDefined(step.MoveElevationMode) || !Enum.IsDefined(step.MoveRollMode))
+            return "Unknown move mode.";
+        if (step.MoveDistanceMode == MoveMode.SetTo ? !InRange(step.MoveDistance, MinDistance, MaxDistance) : !Finite(step.MoveDistance, MaxDistance))
+            return $"Distance must be {MinDistance}-{MaxDistance:G3} (or a change within ±{MaxDistance:G3}).";
+        if (!Finite(step.MoveAzimuth, 36000)) return "Azimuth must be within ±36000°.";
+        if (step.MoveElevationMode == MoveMode.SetTo ? !InRange(step.MoveElevation, -90, 90) : !Finite(step.MoveElevation, 180))
+            return "Elevation must be within ±90° (or a change within ±180°).";
+        if (!Finite(step.MoveRoll, 36000)) return "Roll must be within ±36000°.";
         return null;
     }
 

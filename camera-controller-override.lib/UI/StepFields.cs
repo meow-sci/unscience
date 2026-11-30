@@ -47,6 +47,9 @@ internal static class StepFields
                 Fields.Row("Pitch (°)", "Positive looks up.");
                 Double("##pitch", step, s => s.PitchDegrees, (s, v) => s.PitchDegrees = v, 0.5f, -89, 89, "%.1f");
                 break;
+            case StepKind.Move:
+                RenderMove(step, settings, unit, ref captureError);
+                break;
             case StepKind.Shake:
                 Fields.Row("Shakes");
                 int count = step.ShakeCount;
@@ -111,6 +114,74 @@ internal static class StepFields
             Fields.Row($"Focus {z} ({unit})");
             Double("##fz", step, s => s.FocusZ, (s, v) => s.FocusZ = v, 0.1f, -MaxDistance, MaxDistance, "%.2f");
         }
+    }
+
+    private static readonly string[] MoveModeNames = { "Keep", "Set to", "Change by" };
+
+    private static void RenderMove(CameraStep step, CutsceneSettings settings, string unit, ref string? captureError)
+    {
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.TableNextColumn();
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextDisabled("Starts from wherever the camera is. Set to = absolute target (angles go the short way); Change by = difference from the current value.");
+        ImGui.PopTextWrapPos();
+
+        var mode = step.MoveDistanceMode;
+        double value = step.MoveDistance;
+        bool setTo = mode == MoveMode.SetTo;
+        if (MoveRow($"Distance ({unit})", "##mvd", ref mode, ref value, 0.5f,
+                setTo ? CutsceneValidator.MinDistance : -MaxDistance, MaxDistance, "%.1f"))
+            (step.MoveDistanceMode, step.MoveDistance) = (mode, value);
+
+        mode = step.MoveAzimuthMode; value = step.MoveAzimuth;
+        if (MoveRow("Azimuth (°)", "##mva", ref mode, ref value, 1f, -36000, 36000, "%.0f",
+                "0 behind, 90 right, 180 front of the target (in the cutscene frame)."))
+            (step.MoveAzimuthMode, step.MoveAzimuth) = (mode, value);
+
+        mode = step.MoveElevationMode; value = step.MoveElevation;
+        setTo = mode == MoveMode.SetTo;
+        if (MoveRow("Elevation (°)", "##mve", ref mode, ref value, 0.5f, setTo ? -90 : -180, setTo ? 90 : 180, "%.0f",
+                "Positive = above the target, looking down."))
+            (step.MoveElevationMode, step.MoveElevation) = (mode, value);
+
+        mode = step.MoveRollMode; value = step.MoveRoll;
+        if (MoveRow("Roll (°)", "##mvr", ref mode, ref value, 1f, -36000, 36000, "%.0f",
+                "Rotation around the line of sight; Set to 0 levels the horizon."))
+            (step.MoveRollMode, step.MoveRoll) = (mode, value);
+
+        Fields.Row("Look-away", "Ease any Rotate yaw/pitch back so the camera looks straight at the focus.");
+        bool look = step.MoveLookAtTarget;
+        if (ImGui.Checkbox("Look at target##mvl", ref look)) step.MoveLookAtTarget = look;
+
+        Fields.Row("Use camera", "Set distance, azimuth and elevation to the live camera's values (relative to the target).");
+        if (Fields.Button(" Capture as targets ##mvc"))
+        {
+            var shot = LiveCamera.TryCapture(settings, out captureError);
+            if (shot is { } s)
+            {
+                (step.MoveDistanceMode, step.MoveDistance) = (MoveMode.SetTo, Math.Max(CutsceneValidator.MinDistance, Math.Round(s.Distance, 2)));
+                (step.MoveAzimuthMode, step.MoveAzimuth) = (MoveMode.SetTo, Math.Round(s.Azimuth, 1));
+                (step.MoveElevationMode, step.MoveElevation) = (MoveMode.SetTo, Math.Round(s.Elevation, 1));
+            }
+        }
+    }
+
+    /// <summary>Label | [mode combo][value] row. Returns true when either changed.</summary>
+    private static bool MoveRow(string label, string id, ref MoveMode mode, ref double value, float speed,
+        double min, double max, string format, string? tooltip = null)
+    {
+        Fields.Row(label, tooltip);
+        float comboWidth = Math.Min(160f, ImGui.GetContentRegionAvail().X * 0.35f);
+        ImGui.SetNextItemWidth(comboWidth);
+        int index = (int)mode;
+        bool changed = Fields.Combo(id + "m", ref index, MoveModeNames);
+        if (changed) mode = (MoveMode)index;
+        if (mode == MoveMode.Keep) return changed;
+        ImGui.SameLine(0, 8);
+        ImGui.SetNextItemWidth(-1);
+        value = Math.Clamp(value, min, max);
+        return Fields.DragDouble(id + "v", ref value, speed, min, max, format) || changed;
     }
 
     private static void Capture(CameraStep step, CutsceneSettings settings, bool isStart, ref string? captureError)

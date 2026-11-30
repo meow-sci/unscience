@@ -119,6 +119,7 @@ internal static class StepChecks
         Check.That(Math.Abs(shakeRun.Evaluate(shake.Duration * 0.37).LookYaw) > 0.1, "shake moves mid-way");
 
         Check.SamePose(Begin(CameraStep.CreateDefault(StepKind.Hold), start).EndPose, start, 0, "hold holds");
+        MoveChecks();
 
         var group = new CameraStep { Kind = StepKind.Group };
         group.Children.Add(orbit.Clone());
@@ -130,5 +131,50 @@ internal static class StepChecks
         Check.Near(groupRun.Duration, groupZoom.Duration, 1e-9, "group lasts as long as its longest child");
         Check.Near(groupRun.EndPose.Azimuth, orbitRun.EndPose.Azimuth, 1e-6, "group keeps orbit change");
         Check.Near(groupRun.EndPose.Distance, 40, 1e-9, "group keeps zoom change");
+    }
+
+    /// <summary>Move: takes over from any pose (e.g. an unpredictable orbit end) and sets/changes values.</summary>
+    private static void MoveChecks()
+    {
+        // An "unpredictable" end shot: off-axis azimuth, rolled and looking away.
+        var odd = new CameraPose(double3.Zero, 73.4, 517.3, 22.6, 38, 12, -4);
+        var move = CameraStep.CreateDefault(StepKind.Move);
+        (move.MoveDistanceMode, move.MoveAzimuthMode, move.MoveElevationMode, move.MoveRollMode) =
+            (MoveMode.Keep, MoveMode.Keep, MoveMode.Keep, MoveMode.Keep);
+        Check.SamePose(Begin(move, odd).EndPose, odd, 0, "move with everything kept holds the shot");
+        Check.SamePose(Begin(move, odd).Evaluate(0), odd, 0, "move starts exactly at the current camera");
+
+        (move.MoveDistanceMode, move.MoveDistance) = (MoveMode.SetTo, 200);
+        (move.MoveAzimuthMode, move.MoveAzimuth) = (MoveMode.SetTo, 180);
+        (move.MoveElevationMode, move.MoveElevation) = (MoveMode.SetTo, -10);
+        (move.MoveRollMode, move.MoveRoll) = (MoveMode.SetTo, 0);
+        move.MoveLookAtTarget = true;
+        var set = Begin(move, odd).EndPose;
+        Check.Near(set.Distance, 200, 1e-9, "set distance");
+        Check.Near(AngleMath.WrapDegrees(set.Azimuth - 180), 0, 1e-9, "set azimuth");
+        Check.Near(set.Azimuth, 540, 1e-9, "set azimuth goes the short way from 517°");
+        Check.Near(set.Elevation, -10, 1e-9, "set elevation");
+        Check.Near(set.Roll, 0, 1e-9, "set roll levels the horizon");
+        Check.That(set.LookYaw == 0 && set.LookPitch == 0, "look at target removes look-away");
+        Check.Near(Begin(move, odd, scale: 3).EndPose.Distance, 600, 1e-9, "set distance uses the distance unit");
+
+        (move.MoveDistanceMode, move.MoveDistance) = (MoveMode.ChangeBy, -50);
+        (move.MoveAzimuthMode, move.MoveAzimuth) = (MoveMode.ChangeBy, 720);
+        (move.MoveElevationMode, move.MoveElevation) = (MoveMode.ChangeBy, 10);
+        (move.MoveRollMode, move.MoveRoll) = (MoveMode.ChangeBy, -38);
+        move.MoveLookAtTarget = false;
+        var changed = Begin(move, odd).EndPose;
+        Check.Near(changed.Distance, 23.4, 1e-9, "change distance by a fixed amount");
+        Check.Near(changed.Azimuth, 517.3 + 720, 1e-9, "change azimuth sweeps the full amount");
+        Check.Near(changed.Elevation, 32.6, 1e-9, "change elevation");
+        Check.Near(changed.Roll, 0, 1e-9, "change roll");
+        Check.That(changed.LookYaw == 12 && changed.LookPitch == -4, "look-away kept unless asked");
+
+        move.MoveDistance = -500;
+        Check.Near(Begin(move, odd).EndPose.Distance, PoseGeometry.MinDistance, 1e-12, "distance change never passes through the target");
+        move.MoveElevationMode = (MoveMode)7;
+        Check.That(CutsceneValidator.Check(move) != null, "unknown move mode rejected");
+        (move.MoveElevationMode, move.MoveDistanceMode, move.MoveDistance) = (MoveMode.Keep, MoveMode.SetTo, 0);
+        Check.That(CutsceneValidator.Check(move) != null, "set distance below the minimum rejected");
     }
 }

@@ -26,6 +26,19 @@ public enum StepKind
     Hold = 8,
     /// <summary>Run its child steps simultaneously.</summary>
     Group = 9,
+    /// <summary>From wherever the camera is, move distance/azimuth/elevation/roll to set values or by set amounts.</summary>
+    Move = 10,
+}
+
+/// <summary>How a <see cref="StepKind.Move"/> step treats one value. Persisted: append only.</summary>
+public enum MoveMode
+{
+    /// <summary>Leave the value as it is.</summary>
+    Keep = 0,
+    /// <summary>Go to an absolute value (angles take the short way round).</summary>
+    SetTo = 1,
+    /// <summary>Change the current value by a fixed amount.</summary>
+    ChangeBy = 2,
 }
 
 /// <summary>Display metadata for <see cref="StepKind"/>.</summary>
@@ -34,7 +47,7 @@ public static class StepKinds
     /// <summary>Kinds offered by the "add step" dropdown, in menu order (groups are built separately).</summary>
     public static readonly StepKind[] Addable =
     {
-        StepKind.Zoom, StepKind.Spiral, StepKind.ZoomToOffset, StepKind.Orbit, StepKind.LoopyOrbit,
+        StepKind.Zoom, StepKind.Spiral, StepKind.ZoomToOffset, StepKind.Move, StepKind.Orbit, StepKind.LoopyOrbit,
         StepKind.Pan, StepKind.Rotate, StepKind.Shake, StepKind.Hold,
     };
 
@@ -51,6 +64,7 @@ public static class StepKinds
         StepKind.Shake => "Shake",
         StepKind.Hold => "Hold",
         StepKind.Group => "Group",
+        StepKind.Move => "Move",
         _ => kind.ToString(),
     };
 
@@ -67,6 +81,7 @@ public static class StepKinds
         StepKind.Shake => "Head-shake that settles back on the original view.",
         StepKind.Hold => "Keep the current shot for a while.",
         StepKind.Group => "Run several steps at the same time.",
+        StepKind.Move => "Start wherever the camera is and move its distance, azimuth, elevation and roll to set values or by set amounts.",
         _ => "",
     };
 

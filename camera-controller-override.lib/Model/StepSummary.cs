@@ -22,6 +22,7 @@ public static class StepSummary
             StepKind.Shake => $"{step.ShakeCount}× ±{F1(step.ShakeAmplitudeDegrees)}°",
             StepKind.Hold => "",
             StepKind.Group => string.Join(" + ", step.Children.Select(c => StepKinds.DisplayName(c.Kind))),
+            StepKind.Move => DescribeMove(step, unit),
             _ => "",
         };
         string easing = step.Kind is StepKind.Group or StepKind.Hold ? "" : $" · {EasingName(step.Easing)}";
@@ -40,6 +41,22 @@ public static class StepSummary
         if (step.Kind == StepKind.Spiral) text += $" · roll {F0(step.RollDegrees)}°";
         if (step.Kind == StepKind.ZoomToOffset) text += $" · focus ({F1(step.FocusX)}, {F1(step.FocusY)}, {F1(step.FocusZ)})";
         return text;
+    }
+
+    private static string DescribeMove(CameraStep step, string unit)
+    {
+        var parts = new System.Collections.Generic.List<string>();
+        void Add(string name, MoveMode mode, string value, string suffix)
+        {
+            if (mode == MoveMode.SetTo) parts.Add($"{name} → {value}{suffix}");
+            else if (mode == MoveMode.ChangeBy) parts.Add($"{name} {(value.StartsWith('-') ? "" : "+")}{value}{suffix}");
+        }
+        Add("dist", step.MoveDistanceMode, F1(step.MoveDistance), unit);
+        Add("az", step.MoveAzimuthMode, F0(step.MoveAzimuth), "°");
+        Add("el", step.MoveElevationMode, F0(step.MoveElevation), "°");
+        Add("roll", step.MoveRollMode, F0(step.MoveRoll), "°");
+        if (step.MoveLookAtTarget) parts.Add("look at target");
+        return parts.Count == 0 ? "no change" : string.Join(" · ", parts);
     }
 
     /// <summary>Display names indexed by <see cref="EasingType"/>.</summary>

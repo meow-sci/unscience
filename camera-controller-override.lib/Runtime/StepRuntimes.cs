@@ -150,3 +150,42 @@ internal sealed class GroupRuntime : StepRuntime
         return pose;
     }
 }
+
+/// <summary>
+/// Move: always starts from the current camera, so it can smoothly take over after steps whose end
+/// shot is hard to predict (orbits), then eases each value to a set target or by a set amount.
+/// </summary>
+internal sealed class MoveRuntime : StepRuntime
+{
+    private CameraPose _to;
+
+    public MoveRuntime(CameraStep step) : base(step) { }
+
+    protected override void OnBegin(CameraPose start)
+    {
+        var s = Step;
+        _to = start with
+        {
+            Distance = Math.Max(PoseGeometry.MinDistance, Resolve(s.MoveDistanceMode, start.Distance, s.MoveDistance * Scale, wraps: false)),
+            Azimuth = Resolve(s.MoveAzimuthMode, start.Azimuth, s.MoveAzimuth, wraps: true),
+            Elevation = PoseGeometry.ClampElevation(Resolve(s.MoveElevationMode, start.Elevation, s.MoveElevation, wraps: false)),
+            Roll = Resolve(s.MoveRollMode, start.Roll, s.MoveRoll, wraps: true),
+        };
+        if (s.MoveLookAtTarget)
+            _to = _to with
+            {
+                LookYaw = start.LookYaw + AngleMath.WrapDegrees(-start.LookYaw),
+                LookPitch = 0,
+            };
+    }
+
+    /// <summary>Target for one value; "set to" angles go the short way round from the current value.</summary>
+    private static double Resolve(MoveMode mode, double current, double value, bool wraps) => mode switch
+    {
+        MoveMode.SetTo => wraps ? current + AngleMath.WrapDegrees(value - current) : value,
+        MoveMode.ChangeBy => current + value,
+        _ => current,
+    };
+
+    protected override CameraPose EvaluateAt(double t, double eased) => CameraPose.Lerp(StartPose, _to, eased);
+}

@@ -65,6 +65,18 @@ public sealed class CameraStep
     public int ShakeCount { get; set; } = 4;
     public double ShakeAmplitudeDegrees { get; set; } = 5;
 
+    // ---- move (always starts from the current camera) ----
+    public MoveMode MoveDistanceMode { get; set; }
+    public double MoveDistance { get; set; } = 100;
+    public MoveMode MoveAzimuthMode { get; set; } = MoveMode.ChangeBy;
+    public double MoveAzimuth { get; set; } = 90;
+    public MoveMode MoveElevationMode { get; set; }
+    public double MoveElevation { get; set; } = 15;
+    public MoveMode MoveRollMode { get; set; }
+    public double MoveRoll { get; set; }
+    /// <summary>Also ease any look-away (Rotate yaw/pitch) back to looking at the focus.</summary>
+    public bool MoveLookAtTarget { get; set; }
+
     // ---- group ----
     public List<CameraStep> Children { get; set; } = new();
 
@@ -81,6 +93,7 @@ public sealed class CameraStep
             case StepKind.Rotate: step.Duration = 3; break;
             case StepKind.Shake: step.Duration = 1.5; step.Easing = EasingType.Linear; break;
             case StepKind.Hold: step.Duration = 2; step.Easing = EasingType.Linear; break;
+            case StepKind.Move: step.Duration = 3; break;
         }
         return step;
     }
