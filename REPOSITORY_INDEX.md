@@ -22,6 +22,7 @@ seams, managed checks and native acceptance: [upgrade review](plans/KSA_5949_UPG
 | blinky.lib | `RocketFeedCheck`: diagnostics require every core of a gas-generator rocket to reach a tank |
 | byo-music.lib | Vessel playback uses `SfxChannel` (pre-existing `"Sfx"` miss) |
 | ksa-upgrade.tests / kitchen-sink.tests probe | `Ksa5949Checks` real-DLL seam pins; probe `ParameterTypes`/`ParameterNames`/`ReturnTypes` |
+| camera-controller-override.lib / camera-saves.tests / ksa-upgrade.tests | Post-5949 rework into the target-relative cutscene designer; `CameraCutsceneChecks` pins the private `OrbitController.GetFrame2Ecl` + spring fields used by hold-at-end |
 
 Sidecar IDs/versions are unchanged. All 23 managed suites and the 19-case startup harness pass;
 native game acceptance is pending. Decision recorded: pre-5949 DOH kittens that boarded without a
@@ -122,8 +123,10 @@ unreadable-save (reported once, scene unchanged) checks, and (5638) a legacy `pa
 from the removed Parts Now submod that must load, be reported, and be carried forward unchanged.
 
 ### [camera-saves.tests](camera-saves.tests)
-Managed production camera-recipe mapping/serialization checks across all ten animation types,
-nested groups and unsupported kinds, using native-independent constructor fixtures.
+Managed checks over the linked production camera cutscene `Model/`, `Runtime/` and `Persistence/`
+code: pose geometry round trips, every step kind (fixed distances, angle sweeps, scaling), blended
+timeline position/velocity continuity, cuts, return/hold, editor grouping, scene-save round trip,
+legacy keyframe migration and the cutscene library. References only `Brutal.Numerics.dll`.
 
 ### [world-saves.tests](world-saves.tests)
 Managed world-recipe/DTO round-trips for rings, canopy, static transforms and stable target data.
@@ -309,12 +312,12 @@ one of KSA's stock secondary viewports for a live feed welded to that exact surf
 - Session-only state; standalone F11 window and unscience `ISubmod` integration
 
 ### [camera-controller-override](camera-controller-override) / [camera-controller-override.lib](camera-controller-override.lib)
-Advanced camera animation system. Provides 8 configurable animation types (zoom, spiral, orbit, shake) with easing functions and keyframe sequencing for orbit and fly camera modes.
-- Zoom in/out, zoom to offset, spiral zoom in/out, standard orbit, loopy orbit, shake animations
-- Keyframe sequence player — chain animations with configurable duration and easing
-- Linear, Ease In, Ease Out, Ease In-Out easing with power control
-- OrbitController and FlyController patching via `CameraControllerOverridePatches` (Apply/Remove)
-- **camera-controller-override.lib**: `CameraControllerOverrideSubmod` (ISubmod — all 30+ config fields, full animation UI in RenderContent), `CameraControllerOverridePatches` (shared Apply/Remove Harmony patches for sequence playback), `KeyframeSequencePlayer`, `KeyframeSequencePanel`, 8 animation implementations, `AnimationHelpers`
+Camera cutscene designer ("Camera Animations"). Authors reusable, target-relative camera sequences and plays them on the main orbit/fly camera.
+- Step types: Zoom / Spiral Zoom / Zoom To Offset (fixed start→end distance, optional start/end azimuth+elevation, capture from live camera), Orbit, Loopy Orbit, Pan, Rotate, Shake, Hold, simultaneous Groups
+- Add-step dropdown + per-type modal editor (OK/Cancel, Save/Cancel for edits, live Preview); sequence list with play-from-here, Edit, -/+ reorder (groups move as one), remove; Start/Finish Group
+- Global per-cutscene settings: reference frame (vehicle chase / local horizon / stars, optional lock at start), distances in metres or target radii, step blending (default on, 200 ms), leave camera at end (orbit-camera hand-back) or return to start
+- Cutscene library (`.unscience/camera-cutscenes/*.json`) for reuse on any vehicle; scene saves keep the edited cutscene (legacy keyframe records migrate with warnings)
+- **camera-controller-override.lib**: `Model/` (`Cutscene`, `CutsceneSettings`, `CameraStep`, `CutsceneValidator`, `CutsceneEditor`), `Runtime/` (`CameraPose`, `PoseGeometry`, step runtimes, `CutsceneTimeline` blending), `Persistence/` (`CameraSaveMapper`, legacy `SavedAnimation`, `CutsceneLibrary`), `Game/` (`TargetFrame`, `CameraRig`, `OrbitHandback`, `LiveCamera`), `UI/` (`StepEditorModal`), `CutscenePlayer`, `CameraControllerOverridePatches` (OrbitController/FlyController `OnFrame` prefix), `CameraControllerOverrideSubmod`
 
 ### [glass](glass) / [glass.lib](glass.lib)
 Camera FOV control. Provides 8 lens presets (from super telephoto at 15° to fisheye at 120°) and manual FOV adjustment.
@@ -682,7 +685,7 @@ Unified supermod that consolidates the standalone feature mods into a single ImG
 - Each submod class lives in its `.lib` project (for example `BlinkySubmod` in `blinky.lib`)
 - `unscience/Submods/` directory removed — no thin UI wrapper layer; submod classes own their own ImGui rendering
 - `Update(dt)` runs every frame for all submods (even hidden) for frame-critical logic
-- Consolidated Harmony patches include blinky/its-so-shiny render-skip (shared `PartRenderFilter`), camera-controller-override sequence playback, free-fallin canopy material substitution + full-canopy shader projection, glass main-camera FOV override, hot-pursuit fixed-camera pose, humble-arteest vehicle paint + engine emissive, war-paint global kitten visor draw gate, i-feel-seen render distance, skittles hotkey blocking, pyro exhaust submission, and graffiti decal pass
+- Consolidated Harmony patches include blinky/its-so-shiny render-skip (shared `PartRenderFilter`), camera-controller-override cutscene playback, free-fallin canopy material substitution + full-canopy shader projection, glass main-camera FOV override, hot-pursuit fixed-camera pose, humble-arteest vehicle paint + engine emissive, war-paint global kitten visor draw gate, i-feel-seen render distance, skittles hotkey blocking, pyro exhaust submission, and graffiti decal pass
 - References all feature `.lib` projects, including `hot-pursuit.lib`, plus `ksa-abstractions.lib`
 - Startup reports complete patch exceptions and per-run completed/failed group counts; helper
   completion does not claim every optional rendering path is active. These diagnostics are transient.
@@ -896,7 +899,7 @@ with both updated mods remains pending.
 - `kiwis-marbles.lib`: star-target welds restore. `doh.lib`: despawn via `Universe.DestroyVehicle`.
 - `pebbles.lib`: per-viewport clutter residency release and nested mapped-memory retirement.
 - `blinky.lib`: `FuelAnchorFinder` skips tanks that cannot hold the engine mix; `PlumbedCore` checks.
-- `camera-controller-override.lib`: follow-relative playback; `hot-pursuit.lib`: clears its celestial mirror.
+- `camera-controller-override.lib`: follow-relative (target-relative cutscene) playback; `hot-pursuit.lib`: clears its celestial mirror.
 - **parts-now / parts-now.lib removed** (legacy save records retained).
 
 ## KSA 5482 upgrade
@@ -924,6 +927,7 @@ native session was run. In-game acceptance is pending.
 ### [ksa-upgrade.tests](ksa-upgrade.tests)
 
 Managed executable linking production Blinky feed diagnostics, Free Fallin material restoration,
+the camera cutscene orbit hand-back reflection watchlist (`CameraCutsceneChecks`),
 and (5482) the shared `PartRenderFilter` and Vehicle Paint patches. Covers empty/selected drain
 views, per-canopy originals and re-enable behavior, external material changes; shared render-filter compaction, owners, dent
 alignment and fail-open cases; paint in cached static/dynamic state flags and single invalidation. Also links production capsule-glass filtering and shared IVA ownership for exact window isolation, late models, independent toggle orders, shadow-proxy preservation and unpatch cleanup.

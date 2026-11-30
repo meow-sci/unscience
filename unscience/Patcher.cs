@@ -3,7 +3,6 @@ using HarmonyLib;
 using KSA;
 using MeowSci.BlinkyLib;
 using MeowSci.CameraControllerOverrideLib;
-using MeowSci.CameraControllerOverrideLib.Animation;
 using MeowSci.EternalFlameLib;
 using MeowSci.GlassLib;
 using MeowSci.GarrysTorchLib;
@@ -38,7 +37,7 @@ internal static class Patcher
     private static Harmony? _harmony;
 
     public static VehicleTracker? IFeelSeenTracker { private get; set; }
-    public static KeyframeSequencePlayer? CameraSequencePlayer { private get; set; }
+    public static CutscenePlayer? CameraCutscenePlayer { private get; set; }
     public static ClutterController? PebblesController { private get; set; }
     public static Action? MenuBarToggle { get; set; }
     public static Action? BeforeGameDispose { get; set; }
@@ -81,7 +80,7 @@ internal static class Patcher
         report.TryApply("its-so-shiny", () => ShinyPatches.Apply(_harmony!));
         report.TryApply("camera-controller-override", () =>
         {
-            CameraControllerOverridePatches.SequencePlayer = CameraSequencePlayer;
+            CameraControllerOverridePatches.Player = CameraCutscenePlayer;
             CameraControllerOverridePatches.Apply(_harmony!);
         });
         report.TryApply("eternal-flame", () => EternalFlamePatches.Apply(_harmony!));
@@ -163,7 +162,7 @@ internal static class Patcher
             EngineEmissive.Cleanup();
             _harmony = null;
             IFeelSeenTracker = null;
-            CameraSequencePlayer = null;
+            CameraCutscenePlayer = null;
             PebblesController = null;
             BeforeGameDispose = null;
         }

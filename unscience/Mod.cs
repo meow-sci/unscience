@@ -132,7 +132,7 @@ public class Mod
             // Wire up Patcher dependencies and apply patches
             Patcher.PebblesController = pebbles.Controller;
             Patcher.IFeelSeenTracker = iFeelSeen.Tracker;
-            Patcher.CameraSequencePlayer = cameraOverride.SequencePlayer;
+            Patcher.CameraCutscenePlayer = cameraOverride.Player;
             Patcher.MenuBarToggle = () => _windowVisible = !_windowVisible;
             Patcher.BeforeGameDispose = Unload;
 

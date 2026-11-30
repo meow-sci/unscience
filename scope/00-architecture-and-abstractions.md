@@ -356,7 +356,7 @@ Notes:
   application and before the next cloth/vehicle/orbit snapshots. `SimStep.PreviousTime` stamps
   teleports. No `OnAfterUi` or hidden-HUD weld callback remains. See vehicle-physics scope.
 - `IFeelSeenPatches.Apply` takes a second argument (`IFeelSeenTracker`, wired at `Mod.cs:124`).
-- `CameraControllerOverridePatches.SequencePlayer` and `MenuBarPatch.ToggleWindow` are wired before
+- `CameraControllerOverridePatches.Player` (a `CutscenePlayer`) and `MenuBarPatch.ToggleWindow` are wired before
   Apply (Patcher.cs:72, 63).
 - Blinky, its-so-shiny and Kitchen Sink capsule glass share one `PartRenderFilter` patch set; the first `Register` installs it and
   the last `Unregister` removes it, so their Apply/Remove order does not matter.

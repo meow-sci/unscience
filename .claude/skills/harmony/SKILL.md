@@ -322,7 +322,7 @@ private static void Postfix() { /* ImGui.BeginMenu(...) ... */ }
 | `PartModelModule.UpdateRenderData` (+ Dynamic/Glass variants) | prefix (skip) | blinky/shiny — conditionally skip rendering `pixel_`/`shiny_` parts |
 | `Universe.ExecuteNextVehicleSolvers` | prefix (`Priority.First`) | eternal-flame / kiwis-marbles / kitchen-sink — mutate sim state before the vehicle solvers read it |
 | `SuperMeshRenderSystem.RenderMainPass` | postfix | thug-life — record extra quad draws into the command buffer |
-| `Controller.OnFrame` (Orbit/Fly) | prefix (`___Transform`) | camera-controller-override — keyframe camera playback |
+| `Controller.OnFrame` (Orbit/Fly) | prefix (`__instance.Camera`, `inDeltaTime`) | camera-controller-override — cutscene playback |
 | `Program.DrawProgramMenusHook` / `GaugeCanvas.OnDrawMenuBar` | postfix | menu-bar UI injection |
 
 To find the real signatures of any of these, look in `decomp/ksa` (read strategically — those files are large).

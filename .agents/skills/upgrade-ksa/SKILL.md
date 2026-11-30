@@ -210,6 +210,8 @@ Highest-value single checks in this suite, all of which fail **silently**:
   `_characterAvatar` → `CharacterAvatar.Core` → `CharacterCore.Scale` (garrys-torch, doh,
   kitten-animations). `Core` must stay a **value-type field** for garrys-torch's `SetValue` to work.
 - `"KSA.LightModule+TemplateData"` hard-coded nested-type name (zippo — rename ⇒ zero light parts).
+- `OrbitController.GetFrame2Ecl` + `_prevView*`/`_*Vel` spring fields (camera-controller-override
+  "Leave camera at end" — rename ⇒ camera snaps back; pinned by `ksa-upgrade.tests/CameraCutsceneChecks.cs`).
 - The doh/humble-arteest render-system bridge (`Program.MaterialSystem`/`SuperMeshRenderSystem`/
   `CharacterRenderSystem`, `GpuObjectSystem.{BigBuffer,DeviceCtx,CreateObject}`, `AssetManager.*`).
 - `ShaderReference.{Shader,+k__BackingField,DoLoad,ModPath,LocalPath}` and
@@ -337,7 +339,7 @@ Use this so nothing is missed. Detail (with `file:line` and decomp paths) lives 
 | kiwis-marbles | `Celestial.SetOrbit`/`UpdatePerFrameData`, `IOrbiter` CCI reads | `celestial-and-lights.md` |
 | zippo | `LightModule+TemplateData` reflection (`Intensity`, `ColorRgb`), `ColorRgbReference.OnDataLoad` | `celestial-and-lights.md` |
 | glass | `Camera._fovRadians` (private), `ChangeFieldOfView`/`UpdateProjection` prefixes | `camera.md` |
-| camera-controller-override | `OrbitController`/`FlyController.OnFrame` prefixes + field injector | `camera.md` |
+| camera-controller-override | `OrbitController`/`FlyController.OnFrame` prefixes; private `OrbitController.GetFrame2Ecl` + spring fields (hold-at-end); Chase/Surface frame constructions | `camera.md` |
 | blinky | runtime part creation + `PartTree.CreateFromNewPartTree`, `EngineController.SetIsActive`, render-skip prefix | `pixel-grids-and-render.md` |
 | its-so-shiny | `LightPart` template, `Connection.Connect`, battery anchors, render-skip prefix | `pixel-grids-and-render.md` |
 | thug-life | **own Vulkan pipeline** + `SuperMeshRenderSystem.RenderMainPass` postfix + `UnlitMesh` shaders | `pixel-grids-and-render.md` |

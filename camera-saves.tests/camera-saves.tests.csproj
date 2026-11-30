@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><RequiresKSAAssemblies>false</RequiresKSAAssemblies></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
-    <Compile Include="../camera-controller-override.lib/Animation/SavedAnimation.cs" Link="SavedAnimation.cs" />
-    <Compile Include="../ksa-abstractions.lib/Persistence/SaveJson.cs" Link="SaveJson.cs" />
-    <Compile Include="../ksa-abstractions.lib/Persistence/FiniteNumberConverters.cs" Link="FiniteNumberConverters.cs" />
+    <!-- Brutal.Numerics is a managed math library (double3); no KSA.dll / game executable is loaded. -->
+    <Reference Include="Brutal.Numerics"><HintPath>$(KSAFolder)Brutal.Numerics.dll</HintPath></Reference>
+    <Reference Include="Brutal.Core"><HintPath>$(KSAFolder)Brutal.Core.dll</HintPath></Reference>
+    <Compile Include="../camera-controller-override.lib/Model/*.cs" Link="Model/%(Filename)%(Extension)" />
+    <Compile Include="../camera-controller-override.lib/Runtime/*.cs" Link="Runtime/%(Filename)%(Extension)" />
+    <Compile Include="../camera-controller-override.lib/Persistence/*.cs" Link="Persistence/%(Filename)%(Extension)" />
+    <Compile Include="../ksa-abstractions.lib/EasingHelper.cs" Link="Abstractions/EasingHelper.cs" />
+    <Compile Include="../ksa-abstractions.lib/KsaPaths.cs" Link="Abstractions/KsaPaths.cs" />
+    <Compile Include="../ksa-abstractions.lib/Persistence/SaveJson.cs" Link="Abstractions/SaveJson.cs" />
+    <Compile Include="../ksa-abstractions.lib/Persistence/FiniteNumberConverters.cs" Link="Abstractions/FiniteNumberConverters.cs" />
   </ItemGroup>
 </Project>

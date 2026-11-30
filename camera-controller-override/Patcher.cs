@@ -1,7 +1,6 @@
 using System;
 using HarmonyLib;
 using MeowSci.CameraControllerOverrideLib;
-using MeowSci.CameraControllerOverrideLib.Animation;
 using MeowSci.KsaAbstractions;
 
 namespace MeowSci.CameraControllerOverride;
@@ -10,12 +9,12 @@ internal static class Patcher
 {
     private static Harmony? _harmony;
 
-    public static void Patch(KeyframeSequencePlayer sequencePlayer)
+    public static void Patch(CutscenePlayer player)
     {
         try
         {
             _harmony = new Harmony("camera-controller-override");
-            CameraControllerOverridePatches.SequencePlayer = sequencePlayer;
+            CameraControllerOverridePatches.Player = player;
             CameraControllerOverridePatches.Apply(_harmony);
             HotkeyGuard.Patch(_harmony);
         }
@@ -35,7 +34,7 @@ internal static class Patcher
                 HotkeyGuard.Unpatch(_harmony);
             }
             _harmony = null;
-            CameraControllerOverridePatches.SequencePlayer = null;
+            CameraControllerOverridePatches.Player = null;
         }
         catch (Exception ex)
         {

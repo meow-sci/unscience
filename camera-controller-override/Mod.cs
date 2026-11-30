@@ -26,7 +26,7 @@ public class Mod
         {
             _submod = new CameraControllerOverrideSubmod();
             _submod.Initialize();
-            Patcher.Patch(_submod.SequencePlayer);
+            Patcher.Patch(_submod.Player);
             _isInitialized = true;
         }
         catch (Exception ex)

@@ -463,7 +463,7 @@ Verified 2026-10-22 against **2026.10.19.5638**, diffed from 5482. Full evidence
 | `ClutterEcotypeRenderData` per-viewport residency (5629); `ClutterCubeCellGrid` `MappedMemory[][]` | pebbles | Swapped-out arrays release every registered viewport; retirement unmaps nested mapped memory first. 8-viewport buffer sizing noted (VRAM). |
 | `RendersInterior()` replaces `Mode == IVA` in `PartTreeRenderData.Compose*`/`PartModel.AddInstance` (crew portraits draw interiors) | PartRenderFilter, IvaForceRender, capsule glass, blinky/shiny | Range/dent alignment holds; IvaForceRender gate aligned with stock; fixtures model `RendersInterior()`. |
 | `Camera.GetEffectiveNearbyCelestial()`; secondary viewports render terrain + atmosphere (5530/5534) | hot-pursuit | Mirror kept (same body rule) and now cleared on release (stale value could override another owner). |
-| Follow-relative stock cameras (5485/5486/5518); interstellar distances (5499) | camera-controller-override | Playback now offsets via `Camera.PositionCce` when following; absolute fallback only when unfollowed. |
+| Follow-relative stock cameras (5485/5486/5518); interstellar distances (5499) | camera-controller-override | Cutscene playback reads/writes `Camera.PositionCce` only; since the 2026-11-30 cutscene rework a follow target is required (no absolute fallback). |
 | `PlumbedCore` base (5487); `MagneticTrap` tanks (5523) | blinky | Feed anchors only tanks that can hold the pixel engine's mix (`Tank.HoldableSubsetOf`); diagnostics test `PlumbedCore`. |
 | KSA.dll built with optimizations (5630) | all Harmony targets | Patch-at-load is protected by MonoMod's inlining disable; **live check** mid-session reapply (small targets: `DrawProgramMenusHook`, `OnKeyAll`, `IsCameraInThisSeat`, `get_Helm2Body`). |
 | parts-now | — | **Removed @5638** (user decision). Legacy `parts-now` sidecar records are retained and reported by the coordinator. |
@@ -578,8 +578,8 @@ are recorded separately from native visual acceptance.
 | `GetFieldOfView() : float` (RADIANS) | direct API | `KSA/Camera.cs:785` | glass | `glass.lib/FovController.cs:42` | OK @5402 | getter returns radians; setter takes degrees (asymmetry) |
 | `SetFieldOfView(float fovDegrees) : void` | direct API | `KSA/Camera.cs:412` | glass, hot-pursuit | `glass.lib/FovController.cs`; `hot-pursuit.lib/HotPursuitSubmod.cs`, `HotPursuitPose.cs` | OK @5402 | setter takes degrees; Hot Pursuit clamps UI to KSA's 15–120 range |
 | `GetPositionEgo(IPosition) : double3` | direct API | `KSA/Camera.cs:213` | i-feel-seen | `i-feel-seen.lib/IFeelSeenPatches.cs:57` | OK | |
-| `Following : IFollowable? { get; }` · `SetFollow(IFollowable,bool,bool,bool)` | direct API | `KSA/Camera.cs:82,597` | camera-controller-override, hot-pursuit | `AnimationHelpers.cs`; `hot-pursuit.lib/HotPursuitSubmod.cs`, `HotPursuitPose.cs` | OK @5402 | Hot Pursuit must pass `changeControl:false`; otherwise camera setup changes `Program.ControlledVehicle`. |
-| `LookAtRotation(double3 fwdEcl, double3 upEcl) : doubleQuat` (static) | direct API | `KSA/Camera.cs:198` | camera-controller-override, hot-pursuit | `AnimationHelpers.cs`; `Animation/Animations/Spiral*Animation.cs`; `hot-pursuit.lib/HotPursuitPose.cs` | OK @5402 | Hot Pursuit writes the result to `WorldRotation`. |
+| `Following : IFollowable? { get; }` · `SetFollow(IFollowable,bool,bool,bool)` | direct API | `KSA/Camera.cs:82,597` | camera-controller-override, hot-pursuit | `camera-controller-override.lib/Game/CameraRig.cs`, `CutscenePlayer.cs`, `Game/LiveCamera.cs`; `hot-pursuit.lib/HotPursuitSubmod.cs`, `HotPursuitPose.cs` | OK @5949 | Hot Pursuit must pass `changeControl:false`; otherwise camera setup changes `Program.ControlledVehicle`. |
+| `LookAtRotation(double3 fwdEcl, double3 upEcl) : doubleQuat` (static) | direct API | `KSA/Camera.cs:198` | camera-controller-override, hot-pursuit | `camera-controller-override.lib/Game/CameraRig.cs`; `hot-pursuit.lib/HotPursuitPose.cs` | OK @5949 | Hot Pursuit writes the result to `WorldRotation`. |
 | `PositionEcl` / `WorldRotation` overrides · `EgoToEcl(double3)` | direct API (write/read) | `KSA/Camera.cs:110,134,145` | hot-pursuit | `hot-pursuit.lib/HotPursuitPose.cs` | OK @5402 | Same-frame mounted pose. `Camera.OnFrame` subsequently terrain-clamps to 0.5 m AGL and bakes view/frustum state. |
 | `MVP.viewProjection` | direct (render) | `KSA/Camera.cs` (used `Program.cs:2394`) | thug-life | `thug-life.lib/ThugLifeQuadRenderer.cs:256` | OK | per-frame quad MVP, from the **rendered** viewport's camera |
 | `GetFieldOfView() : float` (RADIANS) · `NearPlane : float => 0.1f` | direct API (indirect) | `KSA/Camera.cs:765,65` (the row above cites `:702` from the 4750 baseline; `GetFieldOfView` is at **:765** in 5018) | glass | `glass.lib/FovController.cs:42` | OK | glass reads the main camera's FOV (the parts-now `ThumbnailCreator.MoveRootPart` path was retired @5638) |
@@ -676,7 +676,11 @@ are recorded separately from native visual acceptance.
 | `OrbitController.OnFrame(Viewport, double inDeltaTime) : override void` | Harmony pre + reflection-method (string "OnFrame") | `KSA/OrbitController.cs:375` | camera-controller-override | `camera-controller-override.lib/CameraControllerOverridePatches.cs:25,29` | OK | bound to `KSA.OrbitController` via `using KSA;` (NOT RenderCore family) |
 | `FlyController.OnFrame(Viewport, double inDeltaTime) : override void` | Harmony pre + reflection-method (string) | `KSA/FlyController.cs:417` | camera-controller-override | `CameraControllerOverridePatches.cs:26,31` | OK | |
 | `Controller` (base, `__instance`) | direct API | `KSA/Controller.cs:8` | camera-controller-override | `CameraControllerOverridePatches.cs:42` | OK | |
-| `Controller.Camera : Camera` (field) | direct API (read chain) | `KSA/Controller.cs:12` | camera-controller-override | `AnimationHelpers.cs:33` | OK | the real camera field (NOT `Transform`) |
+| `OrbitController.GetFrame2Ecl(IFollowable, CameraReferenceFrame) : doubleQuat` (**private**) | reflection-method (string) | `KSA/OrbitController.cs:229` | camera-controller-override (also iron-man) | `camera-controller-override.lib/Game/OrbitHandback.cs` | OK @5949 | "Leave camera at end" hand-back; pinned by `ksa-upgrade.tests/CameraCutsceneChecks.cs` |
+| `OrbitController._prevViewAzimuth/_prevViewElevation/_prevViewDistancePower/_azimuthVel/_elevationVel/_distancePowerVel : double` (**private**) | reflection-field (string, write) | `KSA/OrbitController.cs:76-86` | camera-controller-override | `Game/OrbitHandback.cs` | OK @5949 | spring targets/velocities re-seeded with public `Azimuth/Elevation/DistancePower` + `OrbitView` so the orbit camera continues from the cutscene end pose; rename = silent snap-back (status message), pinned by `CameraCutsceneChecks` |
+| `ViewportRegistry.IsMainCamera(Camera) : bool` (static) | direct API | `KSA/ViewportRegistry.cs:101` | camera-controller-override | `CameraControllerOverridePatches.cs`, `CutscenePlayer.cs` | OK @5949 | playback/capture limited to the main view |
+| `Vehicle.GetHelm2Cce()`, `Vehicle.GetEnu2Cce()`, `IOrientation.GetBodyFixed2Ecl()` | direct API | `KSA/Vehicle.cs:4330,4368`, `KSA/IOrientation.cs` | camera-controller-override | `Game/TargetFrame.cs` | OK @5949 | cutscene reference frames mirror KSA Chase/Surface (`OrbitController.GetFrame2Ecl`) |
+| `Controller.Camera : Camera` (field) | direct API (read chain) | `KSA/Controller.cs:12` | camera-controller-override | `CameraControllerOverridePatches.OnFramePrefix` | OK | the real camera field (NOT `Transform`) |
 | ~~field `Transform` (`___Transform` injector)~~ | Harmony field-injection (by name) | `KSA/Controller.cs` (NO such field) | camera-controller-override | `CameraControllerOverridePatches.cs:42,48` | **RETIRED** (prefix reads `__instance.Camera`, `CameraControllerOverridePatches.cs:54`) | no `Transform` field on KSA controllers in 4680 OR 4750 → `Apply` throws (swallowed) → animation prefix never attaches. Pre-existing, not a 4750 regression. Fix: inject `Camera ___Camera` |
 
 ### KSA.Cursor
@@ -788,7 +792,7 @@ are recorded separately from native visual acceptance.
 ### KSA.IPosition
 | Member (signature) | Kind | Decomp path | Used by | Mod code ref(s) | 4750 | Notes |
 |---|---|---|---|---|---|---|
-| `GetPositionEcl() : double3` (base of IFollowable) | direct API | `KSA/IPosition.cs:7` | camera-controller-override | `AnimationHelpers.cs:33` | OK | target-tracking; reached only when `___Transform` fixed (dead) |
+| ~~`GetPositionEcl() : double3` (base of IFollowable)~~ | direct API | `KSA/IPosition.cs:7` | ~~camera-controller-override~~ | — | **RETIRED 2026-11-30** | cutscene rework is purely follow-relative (`Camera.PositionCce`); no absolute target position is read |
 
 ### KSA.JobSystems
 | Member (signature) | Kind | Decomp path | Used by | Mod code ref(s) | 4750 | Notes |
@@ -1146,8 +1150,8 @@ keeps the native foil material/UV island and custom material references authorit
 ### KSA.Transform3D
 | Member (signature) | Kind | Decomp path | Used by | Mod code ref(s) | 4750 | Notes |
 |---|---|---|---|---|---|---|
-| `PositionEcl : double3 { get; set; }` (virtual) | direct API (write) | `KSA/Transform3D.cs:15` | camera-controller-override | `KeyframeSequencePlayer.cs:450,473` | OK | mutated to move camera (dead until `___Transform` fixed); `Camera` overrides at `Camera.cs:94` |
-| `LocalRotation : doubleQuat` (field) | direct API (write) | `KSA/Transform3D.cs:13` | camera-controller-override | `KeyframeSequencePlayer.cs:451,476` | OK | mutated to rotate camera (dead until fixed) |
+| ~~`PositionEcl : double3 { get; set; }` (virtual)~~ | direct API (write) | `KSA/Transform3D.cs:15` | ~~camera-controller-override~~ | — | **RETIRED 2026-11-30** | camera moved only via `Camera.PositionCce` now |
+| `LocalRotation : doubleQuat` (field) | direct API (read/write) | `KSA/Transform3D.cs:13` | camera-controller-override | `Game/CameraRig.cs` (`Capture`/`Apply`) | OK @5949 | camera orientation read at Play/capture, written every playback frame |
 
 ### KSA.InputEvents (DOH native kill, 5801)
 | Member | Kind | Decomp path | Used by | Mod code | Status | Contract |

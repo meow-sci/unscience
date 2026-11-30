@@ -1,0 +1,175 @@
+using System;
+using Brutal.ImGuiApi;
+using Brutal.Numerics;
+using MeowSci.CameraControllerOverrideLib.Model;
+
+namespace MeowSci.CameraControllerOverrideLib;
+
+/// <summary>"Add step" bar, group building and the editable sequence list.</summary>
+public partial class CameraControllerOverrideSubmod
+{
+    private static readonly string[] AddableNames = Array.ConvertAll(StepKinds.Addable, StepKinds.DisplayName);
+    private int _addKindIndex;
+
+    private void RenderAddStep()
+    {
+        ImGui.SeparatorText("Add Step");
+        float addWidth = ImGui.CalcTextSize(" + Add... ").X + ImGui.GetStyle().FramePadding.X * 2;
+        ImGui.SetNextItemWidth(Math.Max(120f, ImGui.GetContentRegionAvail().X - addWidth - 8f));
+        UI.Fields.Combo("##cco_addkind", ref _addKindIndex, AddableNames);
+        ImGui.SetItemTooltip(StepKinds.Description(StepKinds.Addable[_addKindIndex]));
+        ImGui.SameLine(0, 8);
+        if (ImGui.Button(" + Add... ##cco_add"))
+        {
+            string context = _editor.IsBuildingGroup ? "Will be added to the group being built." : "Will be appended to the sequence.";
+            _stepModal.OpenAdd(StepKinds.Addable[_addKindIndex], context, AddStep);
+        }
+
+        ImGui.Spacing();
+        RenderGroupBuilder();
+    }
+
+    private void AddStep(CameraStep step)
+    {
+        try { _editor.Add(step); }
+        catch (InvalidOperationException ex) { _sequenceMessage = ex.Message; }
+    }
+
+    private void RenderGroupBuilder()
+    {
+        var pending = _editor.PendingGroup;
+        if (pending == null)
+        {
+            if (ImGui.Button(" Start Group ##cco_grp")) _editor.StartGroup();
+            ImGui.SameLine(0, 12);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled("Steps in a group play at the same time.");
+            return;
+        }
+
+        ImGui.TextColored(new float4(1f, 0.9f, 0.3f, 1f), $"Building group: added steps go here ({pending.Count})");
+        for (int i = 0; i < pending.Count; i++)
+        {
+            int child = i;
+            ImGui.PushID($"pg{i}");
+            ImGui.BulletText(StepSummary.Describe(pending[i], Settings.ScaleToTargetSize));
+            ImGui.SameLine(0, 12);
+            if (ImGui.SmallButton("Edit"))
+                _stepModal.OpenEdit(pending[child], "Step in the group being built.", s => pending[child] = s);
+            ImGui.SameLine(0, 6);
+            if (ImGui.SmallButton("✕")) pending.RemoveAt(i--);
+            ImGui.PopID();
+        }
+        ImGui.Spacing();
+        if (UI.Fields.Button(" Finish Group ##cco_grp_fin", _editor.CanFinishGroup, "Needs at least two steps."))
+            _editor.FinishGroup();
+        ImGui.SameLine(0, 8);
+        if (ImGui.Button(" Cancel Group ##cco_grp_cancel")) _editor.CancelGroup();
+    }
+
+    private void RenderSequence()
+    {
+        var steps = _editor.Cutscene.Steps;
+        ImGui.SeparatorText($"Sequence ({steps.Count} steps, {_editor.Cutscene.Duration:0.0}s)");
+        if (steps.Count == 0)
+        {
+            ImGui.TextDisabled("No steps yet. Pick a type above and press Add.");
+            return;
+        }
+
+        int playing = _player.State != PlaybackState.Stopped ? _player.CurrentStepIndex : -1;
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new float2(6f, 4f));
+        var flags = ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoPadOuterX | ImGuiTableFlags.RowBg;
+        if (ImGui.BeginTable("##cco_seq", 2, flags))
+        {
+            ImGui.TableSetupColumn("##desc", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn("##btns", ImGuiTableColumnFlags.WidthFixed);
+            for (int i = 0; i < steps.Count; i++)
+            {
+                ImGui.PushID($"s{i}");
+                if (RenderStepRow(i, i == playing)) { ImGui.PopID(); break; }
+                if (steps[i].Kind == StepKind.Group && RenderGroupChildren(i)) { ImGui.PopID(); break; }
+                ImGui.PopID();
+            }
+            ImGui.EndTable();
+        }
+        ImGui.PopStyleVar();
+        UI.Fields.Message(_sequenceMessage, isError: true);
+    }
+
+    /// <summary>One top-level entry. Returns true when the list changed (stop iterating this frame).</summary>
+    private bool RenderStepRow(int index, bool isPlaying)
+    {
+        var steps = _editor.Cutscene.Steps;
+        var step = steps[index];
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        string text = $"{(isPlaying ? "►" : " ")} {index + 1}. {StepSummary.Describe(step, Settings.ScaleToTargetSize)}";
+        if (isPlaying) ImGui.TextColored(UI.Fields.ActiveColor, text);
+        else ImGui.Text(text);
+
+        ImGui.TableNextColumn();
+        if (ImGui.SmallButton("▶")) _player.Play(_editor.Cutscene, index);
+        ImGui.SetItemTooltip("Play from this step (starting at the live camera).");
+        ImGui.SameLine(0, 6);
+        if (step.Kind != StepKind.Group)
+        {
+            if (ImGui.SmallButton("Edit"))
+                _stepModal.OpenEdit(step, $"Step {index + 1} of the sequence.", s => _editor.Replace(index, s));
+            ImGui.SameLine(0, 6);
+        }
+        if (UI.Fields.SmallButton("-", index > 0, "Move earlier"))
+        {
+            _editor.Move(index, -1);
+            return true;
+        }
+        ImGui.SameLine(0, 6);
+        if (UI.Fields.SmallButton("+", index < steps.Count - 1, "Move later"))
+        {
+            _editor.Move(index, 1);
+            return true;
+        }
+        ImGui.SameLine(0, 6);
+        if (ImGui.SmallButton("✕"))
+        {
+            _editor.Remove(index);
+            return true;
+        }
+        ImGui.SetItemTooltip(step.Kind == StepKind.Group ? "Remove the whole group" : "Remove");
+        return false;
+    }
+
+    private bool RenderGroupChildren(int index)
+    {
+        var group = _editor.Cutscene.Steps[index];
+        for (int c = 0; c < group.Children.Count; c++)
+        {
+            int child = c;
+            var step = group.Children[c];
+            ImGui.PushID($"c{c}");
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.Indent(28f);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled($"↳ {StepSummary.Describe(step, Settings.ScaleToTargetSize)}");
+            ImGui.Unindent(28f);
+            ImGui.TableNextColumn();
+            if (step.Kind != StepKind.Group)
+            {
+                if (ImGui.SmallButton("Edit"))
+                    _stepModal.OpenEdit(step, $"Part of group {index + 1}.", s => _editor.ReplaceChild(index, child, s));
+                ImGui.SameLine(0, 6);
+            }
+            bool removed = ImGui.SmallButton("✕");
+            ImGui.SetItemTooltip("Remove from the group");
+            ImGui.PopID();
+            if (removed)
+            {
+                _editor.RemoveChild(index, c);
+                return true;
+            }
+        }
+        return false;
+    }
+}

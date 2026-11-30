@@ -1,7 +1,19 @@
-# Camera save recipe checks
+# Camera cutscene checks
 
-`dotnet run --project camera-saves.tests` exercises the production `SavedAnimation` mapper and
-shared serializer with constructor/property fixtures matching all ten native animation classes.
-Checks parameter retention, nested groups and unsupported kinds. Fixtures avoid loading KSA's
-x64 game executable on an ARM development host. They do not validate native camera playback;
-that requires the in-game acceptance pass. A constructor/API change must update the fixtures.
+`dotnet run --project camera-saves.tests` links the production `Model/`, `Runtime/` and
+`Persistence/` sources of `camera-controller-override.lib` (plus the shared easing and save
+serializer) and checks:
+
+- pose geometry conventions and 200 random pose ↔ camera-vector round trips
+- every step kind: fixed start/end distances independent of duration, angle sweeps (explicit vs
+  shortest-way), target-radius scaling, roll, focus offset, orbit/loopy, pan axes, rotate, shake
+  settling, hold, group composition
+- timelines: chaining, blend position and velocity continuity, cuts left unblended,
+  return-to-start, hold-at-end, play-from-step
+- editor rules: groups move as one entry, collapse, cancel
+- scene saves through the real mapper and serializer: round trip, detached capture, invalid data,
+  every legacy keyframe kind migrated with warnings, legacy fields kept valid for older builds
+- the cutscene library: save/list/load/delete, name rules, corrupt files
+
+References `Brutal.Numerics.dll` from `$(KSAFolder)` (managed math only); no KSA.dll or native
+game runs. Native camera playback and the orbit hand-back still need the in-game acceptance pass.

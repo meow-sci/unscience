@@ -1,315 +1,158 @@
-# Camera Controller Override - Advanced Camera Animation System
+# Camera Controller Override — Camera Cutscene Designer
 
 > Distribution: only the `unscience` mod is shipped. This project is retained as a development
 > boundary; build artifacts stay in `bin/`. See [distribution](../README.md#distribution).
 
-A powerful camera animation system with 8+ animation types, easing functions, and keyframe sequencing. Enables cinematic camera movements, zoom animations, orbits, spirals, and shakes—all with fine-grained control over timing and easing curves.
+Design repeatable camera cutscenes around the followed vehicle: zooms, spirals, orbits, pans,
+look-arounds and shakes, chained into a sequence (with simultaneous groups), smoothly blended,
+and saved to a library so the same shot plays on any vehicle.
 
-## Overview
+Shown in Unscience as **Camera Animations** (standalone dev host: F11 window).
 
-Camera Controller Override lets you:
-- **Animate camera zoom** - Smooth zoom in/out with configurable easing
-- **Orbital movements** - Orbit and loopy-orbit animations with circular paths
-- **Spiral effects** - Combined rotation and zoom for dramatic camera movements
-- **Shake effects** - Vibration animations for impact/collision scenes
-- **Pan movement** - Translate the camera by an offset while tracking the target
-- **Rotation control** - Rotate camera look-direction (yaw/pitch) from a fixed point
-- **Keyframe sequences** - Chain multiple animations together
-- **Animation groups** - Run multiple animations simultaneously with composited effects
-- **Custom easing** - Adjust acceleration/deceleration with easing power parameter
-- **Return-to-start** - Automatically animate back to initial camera position
+## Concepts
 
-## Features
+- **Cutscene** — a name, an ordered list of steps, and its global settings. Self-contained: it holds
+  no vehicle reference, so it can be saved to the library and replayed on any target.
+- **Target-relative** — every step is expressed relative to the camera's follow target in a
+  chosen reference frame. Playback starts from the live camera, reads its offset from the target
+  (`Camera.PositionCce`) and writes the camera back the same way.
+- **Pose model** — internally a shot is `(focus, distance, azimuth, elevation, roll, look yaw,
+  look pitch)`. Steps interpolate those numbers; the camera position/orientation is derived from
+  them each frame. Because poses are plain numbers, steps chain, blend and group without
+  quaternion or wrap-around artefacts.
 
-- **10 animation types** - Zoom in/out, spiral zoom, orbit, loopy orbit, shake, pan, rotate, and more
-- **Animation groups** - Combine animations to play simultaneously (e.g., zoom + pan)
-- **Easing function support** - Linear, EaseIn, EaseOut and configurable power parameter
-- **Duration control** - Specify animation length in seconds
-- **Keyframe sequencing** - Play multiple animations in sequence
-- **Return-to-start** - Auto-animate back to camera start position after sequence
-- **Real-time preview** - See animations live as you configure parameters
-- **Interceptor pattern** - Cleanly overrides camera input without patching visual systems
-- **Reusable API** - `CameraControllerOverrideSubmod.Instance` exposes the active controller to other mods
+### Angles and frames
 
-## Architecture
+- **Azimuth** = camera position around the target: `0` behind, `90` right side, `180` in front,
+  `-90` left (counter-clockwise seen from above).
+- **Elevation** = camera height angle: positive is above the target, looking down (±90).
+- **Reference frame** (cutscene setting):
+  - *Vehicle (chase)* — the vehicle's control (helm) frame, same construction as KSA's Chase
+    camera: X forward, Y left, Z up. Default.
+  - *Local horizon* — east/north/up at the target (KSA's Surface frame); falls back to Vehicle.
+  - *Stars (inertial)* — ecliptic axes; ignores target orientation.
+  - *Lock at start* samples the frame once at Play instead of turning with the target.
+- **Distance unit** — metres, or *target radii* (`IFollowable.MeanRadius`) so one cutscene fits a
+  small capsule and a large rocket.
 
-### Core Components
+## Step types
 
-#### KeyframeSequencePlayer
-Main playback engine that manages animation sequence execution.
+| Step | What it does | Key settings |
+|------|--------------|--------------|
+| Zoom | Move from a **start distance** to an **end distance** (fixed, independent of duration) | Start from current camera *or* explicit start; optional start/end azimuth+elevation |
+| Spiral Zoom | Zoom + roll around the line of sight | Zoom settings + roll degrees |
+| Zoom To Offset | Zoom while the focus slides from the target centre to a target-relative point | Zoom settings + focus X/Y/Z (frame axes) |
+| Orbit | Sweep azimuth at constant distance/elevation | Degrees (negative = clockwise) |
+| Loopy Orbit | Orbit with an elevation wave that starts and ends level | Degrees, wave interval, wave height (°) |
+| Pan | Slide along the camera's own right/up/forward axes while it keeps watching the focus | Right/Up/Forward distance |
+| Rotate | Turn the view (yaw/pitch) without moving | Yaw (+ right), pitch (+ up) |
+| Shake | Head-shake that settles back on the original view | Count, amplitude |
+| Hold | Keep the shot | Duration |
+| Group | Run steps simultaneously; their changes are summed | Built with Start/Finish Group |
 
-**Key Methods**:
-- `Update(Controller, Transform3D, double delta)` - Advances playback state, returns true to override normal camera control
-- `Play()` / `Pause()` / `Stop()` - Playback controls
-- `AddKeyframe(IKeyframeAnimation)` - Add animation to sequence
-- `RemoveKeyframe(int id)` - Remove animation by ID
-- `ClearKeyframes()` - Clear all animations
+Every step has duration, easing (Linear, Ease In = accelerate, Ease Out = decelerate,
+Ease In-Out) and easing powers.
 
-**State Machine**:
-1. **Idle** - No animations, normal camera control
-2. **Playing** - Executing current animation keyframe
-3. **Transitioning** - Moving to next animation in sequence
-4. **Returning** - Auto-animating back to start position
+**Zoom start / cuts.** With *From current camera* a zoom continues from wherever the previous step
+left the camera. With an explicit start, the camera starts exactly there; if that differs from the
+previous step's end it is a deliberate **cut**. *Capture start* / *Capture end* copy the live
+camera's distance and angles (relative to the target, in the cutscene frame) into the step, so you
+can frame a shot with the mouse and then record it. From the live camera, end azimuth is reached
+the short way round; with explicit start angles the sweep runs exactly as typed (0 → 360 is a full
+turn).
 
-#### IKeyframeAnimation Interface
-Base interface for all animation implementations.
+## UI
 
-```csharp
-#### CameraControllerOverrideSubmod
-ISubmod implementation that owns all animation configuration state and UI.
+1. **Cutscene** — name, library dropdown, *Save to Library* (overwrites a same-named entry),
+   *Load*, *Delete* (confirmed), *New*, rescan.
+2. **Playback** — status, progress, Play / Pause / Resume / Stop. Pause freezes the shot.
+3. **Add Step** — a dropdown of step types and **+ Add...**, which opens that type's modal editor
+   (OK / Cancel). **Start Group** routes subsequent adds into a pending group (edit/remove its
+   steps); **Finish Group** (2+ steps) adds it as one sequence entry; **Cancel Group** discards it.
+4. **Sequence** — one row per step with a summary and buttons: **▶** play from this step,
+   **Edit** (same modal, pre-filled, Save / Cancel), **-** / **+** move earlier/later (a group moves
+   as a unit), **✕** remove. Group members are listed under their group with Edit / ✕.
+5. **Cutscene Settings** — frame, lock, distance unit, blending, end behaviour.
 
-**Architecture**:
-- Implements `ISubmod` (from `ksa-abstractions.lib`): `Name="Camera Controller Override"`, `Initialize()`, `Update(dt)`, `RenderContent()`, `Dispose()`
-- Owns all 30+ config fields (speed, duration, easing, easing power, degrees, offsets per animation type)
-- Owns `KeyframeSequencePlayer _sequencePlayer` instance; exposes it via `SequencePlayer` property for patch wiring
-- `RenderContent()` renders all 8 animation configuration CollapsingHeaders and the Keyframe Sequence panel — no window framing
-- Used standalone via `camera-controller-override/Mod.cs` (thin shell) and embedded in unscience's collapsible header
+The modal has **▶ Preview**: plays just the draft step from the live camera and glides back.
 
-#### CameraControllerOverridePatches
-Shared Harmony patch class (Apply/Remove pattern) in `camera-controller-override.lib`.
+## Global settings
 
-**Architecture**:
-- `SequencePlayer` static property — set by caller before `Apply()`
-- `Apply(Harmony)` — manually patches `OrbitController.OnFrame` and `FlyController.OnFrame` with a prefix
-- `Remove(Harmony)` — unpatches all
-- Prefix: if sequence is playing, calls `SequencePlayer.Update()` and returns false to skip normal camera update
-- Used by both standalone `camera-controller-override/Patcher.cs` and `unscience/Patcher.cs`
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| Blend steps | on, 200 ms (0–2000) | Cross-fade around each continuous step boundary so speed/direction turn smoothly instead of snapping. Never applied to a cut. |
+| Leave camera at end | off | Stop where the last step ended and hand the orbit camera back there (see below). |
+| Return to start | on | When not leaving the camera, glide back to the pose playback started from (duration/easing). Off = the stock camera snaps back to its own view. |
+| Reference frame / Lock at start / Target radii | Vehicle / off / off | See above. |
 
-#### IKeyframeAnimation Interface
-Base interface for all animation implementations.
+**Blending.** Around a boundary the outgoing step is extrapolated past its end at its final
+velocity and the incoming step before its start at its initial velocity; a smoothstep weight
+cross-fades them. Position and velocity stay continuous (verified numerically in
+`camera-saves.tests`). Blending removes the kink between e.g. an **Ease In** zoom (ending fast) and
+an **Ease Out** orbit (starting fast); it cannot invent speed where both sides ease to zero
+(Ease Out → Ease In still slows at the boundary — choose eases accordingly).
 
-```csharp
-public interface IKeyframeAnimation
-{
-    float Duration { get; }
-    float Easing { get; }
-    float EasingPower { get; }
-    EaseType EaseType { get; }
-    ILookAtProvider LookAtProvider { get; }
-    
-    void Initialize(Transform3D start);
-    Transform3D Evaluate(float progress);  // 0.0 to 1.0
-}
-```
+**Leave camera at end.** KSA's orbit camera rebuilds its pose every frame from `OrbitView`
+azimuth/elevation/distance-power plus spring-smoothed copies. At the end the cutscene computes
+the values that reproduce the final camera position in the orbit camera's current reference frame
+and seeds all of them (including the private spring targets/velocities), so the stock camera
+continues from there. The orbit camera always looks straight at its focus without roll, so a
+final roll/look-away is dropped at hand-back. The fly camera integrates from the live transform and
+needs nothing.
 
-**Key Concept**: Animations are evaluated from 0.0 (start) to 1.0 (end). Easing functions map this progress to non-linear curves.
+## Architecture (`camera-controller-override.lib`)
 
-#### Animation Types
+| Folder | Contents | KSA dependency |
+|--------|----------|----------------|
+| `Model/` | `Cutscene`, `CutsceneSettings`, `CameraStep` (serializable recipe), `StepKind`, `CutsceneValidator`, `CutsceneEditor` (add/move/group rules), `StepSummary` | none |
+| `Runtime/` | `CameraPose`, `PoseGeometry`, `AngleMath`, `StepRuntime` + per-kind runtimes, `CutsceneTimeline` (chaining, blending, return) | `Brutal.Numerics` only |
+| `Persistence/` | `SavedCameraSequence` + `CameraSaveMapper` (scene save), `SavedAnimation` (legacy migration), `CutsceneLibrary` | none |
+| `Game/` | `TargetFrame` (frame resolution), `CameraRig` (read/write camera), `OrbitHandback`, `LiveCamera` | KSA |
+| `UI/` | `StepEditorModal`, `StepFields`, `Fields` | ImGui |
+| root | `CameraControllerOverrideSubmod` (+ `.Sequence/.Playback/.Library/.Saves` partials), `CutscenePlayer`, `CameraControllerOverridePatches` | KSA |
 
-| Type | Purpose | Key Parameters |
-|------|---------|-----------------|
-| ZoomOut | Move camera away from target | speed, duration, easing |
-| ZoomIn | Move camera toward target | speed, duration, easing |
-| ZoomInToOffset | Zoom to specific position | speed, duration, offset (x/y/z), easing |
-| SpiralZoomIn | Rotate + zoom in simultaneously | speed, duration, degrees, easing |
-| SpiralZoomOut | Rotate + zoom out simultaneously | speed, duration, degrees, easing |
-| Orbit | Circular orbit around target | duration, degrees, easing |
-| LoopyOrbit | Oscillating orbital figure-8 | loop interval, amplitude, duration, easing |
-| Shake | Vibration animation | duration, count, amplitude, speed, easing |
-| Pan | Translate camera by offset | offset (x/y/z), duration, easing |
-| Rotate | Rotate camera look-direction | yaw, pitch, duration, easing |
-| Group | Run multiple animations simultaneously | child animations (2+) |
+- **`CutscenePlayer`** — Play/Preview/Pause/Resume/Stop; on the first frame builds a
+  `CutsceneTimeline` from the live camera pose. Evaluation is stateless (pure function of time),
+  so pause, play-from-step and preview are trivial. Drives only the main camera
+  (`ViewportRegistry.IsMainCamera`); one controller per frame (rebinds after a camera-mode switch).
+- **`CameraControllerOverridePatches`** — prefix on `OrbitController.OnFrame` and
+  `FlyController.OnFrame`; skips the stock update while the player is active and remembers the main
+  camera for *Capture*.
+- **Public API** — `CameraControllerOverrideSubmod.Instance`: `Cutscene` (live edited cutscene),
+  `SetCutscene(...)`, `Play(firstStep)`, `Player`.
 
-### Easing Functions
+## Library
 
-Easing functions control acceleration/deceleration:
-
-```
-Linear:   f(t) = t
-EaseIn:   f(t) = t^p  (slow start, fast end)
-EaseOut:  f(t) = 1-(1-t)^p  (fast start, slow end)
-```
-
-**Easing Power** parameter (1.0 to 10.0) controls curve intensity:
-- 1.0: Linear-like
-- 3.0: Moderate easing
-- 5.0+: Strong easing effect
-
-### Harmony Patches
-
-**Patches Applied**:
-- `OrbitController.OnFrame` (Prefix) - Intercepts camera update when animation is playing
-- `FlyController.OnFrame` (Prefix) - Same for free-flight camera mode
-
-When animation is active, patches return `true` to skip normal camera input, allowing animation to take over.
-
-### Target-relative positioning
-
-All animations, groups and return-to-start work with the camera's offset from its follow target
-(`AnimationHelpers.GetTargetOffset` / `SetTargetOffset`). For a following camera this reads and
-writes KSA's `Camera.PositionCce` directly, the same follow-relative state the stock orbit
-controller writes. Absolute ECL positions are never subtracted. Since KSA 5499 bodies can be
-light-years from the origin, where a double has metre-scale steps, and stock cameras moved to
-follow-relative offsets for the same reason (revs 5485/5486/5518). A camera without a follow
-target falls back to absolute positions. A custom `LookAtTargetProvider` still returns an absolute
-ECL point; it is converted to an offset once per frame.
-
-## UI (Mod.cs)
-
-Extensive ImGui window organized by animation type:
-
-Each animation type has:
-- **Duration slider** - Animation length in seconds (0.5 to 30.0)
-- **Speed slider** - Animation speed multiplier (0.1 to 10.0)
-- **Easing dropdown** - Linear, EaseIn, EaseOut
-- **Easing power slider** - 1.0 to 10.0 for curve intensity
-- **Type-specific parameters** - Offset, degrees, amplitude, etc.
-
-Global controls:
-- **Play / Pause / Stop** - Sequence control
-- **Return to Start** - Auto-animate back
-- **Clear** - Reset all keyframes
-- **Add Keyframe** - Add current animation to sequence
-- **Remove / Reorder** - Manage keyframes list
-- **Live Preview** - Checkbox to apply animations in real-time
-
-## Implementation Details
-
-### Easing Formula
-```
-progress: 0.0 to 1.0 (duration elapsed / total duration)
-
-eased = ApplyEasing(progress, easeType, power)
-```
-
-For EaseOut with power=3:
-```
-eased = 1.0 - pow(1.0 - progress, 3.0)
-```
-
-### Zoom Animation
-```
-targetDistance = startDistance + (speed * duration)
-// Easing applied to distance interpolation
-```
-
-### Orbit Animation
-```
-angle = (progress * degrees) converted to radians
-// Rotate camera around target by angle
-// Distance remains constant
-```
-
-### Spiral Animation
-```
-// Combine rotation and distance change
-angle = progress * degrees
-distance = startDistance + progress * speedDelta
-```
-
-### Shake Animation
-```
-// Apply sinusoidal perturbation
-for each axis:
-    shake = sin(time * speed * TAU) * amplitude * sin(π * progress)
-    // Shake intensity fades as progress approaches 1.0
-```
-
-### Pan Animation
-```
-// Absolute offset interpolation from start position
-position = startPosition + offset * easedProgress
-// Camera continues tracking the target throughout the pan
-```
-
-### Rotate Animation
-```
-// Absolute rotation from start orientation using yaw/pitch
-yawQuat = CreateFromAxisAngle(startUpAxis, yaw * easedProgress)
-pitchQuat = CreateFromAxisAngle(startRightAxis, pitch * easedProgress)
-rotation = yawQuat * pitchQuat * startRotation
-// Camera position stays fixed; only look-direction changes
-// Positive yaw = look right, negative = look left
-// Positive pitch = look up, negative = look down
-```
-
-### Animation Group (Simultaneous Animations)
-
-AnimationGroup allows multiple animations to play at the same time by compositing
-their effects. It implements `IKeyframeAnimation` so it fits into the existing
-keyframe sequence as a single keyframe.
-
-**How it works**:
-1. Each position-contributing animation (Pan, Zoom, Orbit, etc.) runs in an isolated
-   virtual transform. Position deltas from the base state are summed to produce the
-   final composed position.
-2. After the composed position is set, LookAt rotation is computed from the new
-   camera position to the target.
-3. Rotation-only animations (Rotate, Shake) then apply their yaw/pitch contributions
-   on top of the LookAt rotation, using the current view axes.
-
-**UI workflow**:
-1. Click "Start Building Group" in the Animation Group section
-2. Configure animation parameters and click "+ Add to Group" (buttons change text)
-3. Review the pending list; remove individual animations with the x button if needed
-4. Click "Finish Group" (requires 2+ animations) to add the group as a single keyframe
-5. The group appears in the Keyframe Sequence list showing its child animations
-
-**Example combinations**:
-- Zoom Out + Pan → camera moves away while translating sideways
-- Zoom In + Rotate → camera approaches target while panning the view
-- Orbit + Shake → orbital movement with vibration overlay
-- Pan + Rotate → translate camera while rotating the view direction
-
-**Duration**: The group's duration equals the longest child animation. Shorter
-animations freeze at their final state when they complete.
-
-## Usage Example
-
-```csharp
-// Create zoom in animation
-var zoomIn = new ZoomInAnimation
-{
-    Duration = 2.0f,
-    Speed = 10.0f,
-    EaseType = EaseType.EaseOut,
-    EasingPower = 3.0f
-};
-
-// Add to sequence
-KeyframeSequencePlayer.AddKeyframe(zoomIn);
-
-// Start playback
-KeyframeSequencePlayer.Play();
-
-// With return-to-start enabled, will automatically animate back to start
-```
-
-## Configuration Reference
-
-All parameters configurable via ImGui:
-
-| Parameter | Range | Notes |
-|-----------|-------|-------|
-| Duration | 0.5 - 30.0 sec | Animation length |
-| Speed | 0.1 - 10.0x | Distance traveled per second |
-| Easing Power | 1.0 - 10.0 | Curve intensity |
-| Degrees | 0 - 360° | For orbit/spiral animations |
-| Amplitude | 0.1 - 50.0 | For shake animations |
-| Offset | ±100 m | Target position offset |
-
-## Performance Considerations
-
-- **Frequent Updates**: Animations update every frame during playback
-- **Keyframe Limit**: Sequences can have many keyframes; performance linear in count
-- **Easing Calculation**: Lightweight; uses simple math per frame
-- **No Physics**: Animations only affect camera; no vehicle physics involved
-
-## Notes for Future Development
-
-- **Camera Paths**: Could extend to support arbitrary curve-based camera paths
-- **Replay System**: Save/load animation sequences
-- **Smooth Transitions**: Transition between animations instead of hard stops
-- **Look-At Tracking**: Support tracking moving targets during animations
-- **Performance**: Consider LOD system for complex scenes while animating
-
-## Dependencies
-
-- **HarmonyLib**: For camera controller patching
-- **KSA Game**: Camera/controller classes (OrbitController, FlyController)
+`<KSA user dir>/.unscience/camera-cutscenes/<name>.json` — one validated JSON cutscene per file
+(steps + settings). Names must be valid file names (no separators, no leading dot, ≤ 64 chars).
+Writes go through a temp file. Library files are global: not part of any scene save.
 
 ## Scene saves
 
-Saves the complete authored keyframe list, nested animation groups, pending group and return-to-start settings. Restores stopped for deliberate replay from the loaded native camera pose. Captured transforms, playback progress, target delegates and unscheduled numeric form drafts are not serialized. Custom API animation types/delegates produce a capture warning rather than invalid JSON.
+Saves the edited cutscene (name, steps, groups, all settings) and any group being built, under the
+existing `camera-controller-override` v1 record (additive `Cutscene` / `PendingGroupSteps` fields).
+Restores stopped, ready to Play from the loaded native camera pose. Playback progress, the start
+pose, the frame snapshot, the remembered main camera and the library are not part of the scene.
 
-Scene persistence is registered by the Unscience host through `ISaveParticipantSource`; standalone development hosts retain their existing lifecycle. Use ordinary KSA Save/Load. See [save behavior](../unscience/README.md#scene-saves) and the [design plan](../plans/SAVES.md).
+**Legacy records** (speed-based keyframes) migrate on load: zoom/spiral speeds become fixed end
+distances assuming a 100 m start, loopy amplitudes in metres become degrees, shake speed×count is
+rounded to whole shakes, legacy sequences keep unblended playback. Every lossy conversion is
+reported as a save warning, which retains the original record until the user accepts the current
+setup. The legacy keyframe arrays are written empty, so an older build reading a newer save sees an
+empty sequence rather than rejecting the record.
+
+Scene persistence is registered by the Unscience host through `ISaveParticipantSource`. See
+[save behavior](../unscience/README.md#scene-saves) and [saves acceptance](../plans/saves-acceptance.md).
+
+## Tests
+
+`dotnet run --project camera-saves.tests` — geometry round trips, every step kind (fixed distances
+independent of duration, angle sweeps, scaling), timeline chaining, blend position/velocity
+continuity, cuts, return/hold, editor ordering/grouping, save round trip, legacy migration,
+invalid-data rejection and the library. `ksa-upgrade.tests` pins the `OrbitController` reflection
+targets used by *Leave camera at end*. Native in-game playback still needs a manual pass.
+
+## Dependencies
+
+HarmonyLib (controller prefixes, reflection lookups), KSA (`Camera`, `OrbitController`,
+`FlyController`, `Vehicle` frames), `ksa-abstractions.lib` (easing, ISubmod, persistence).

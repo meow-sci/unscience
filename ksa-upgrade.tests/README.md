@@ -14,6 +14,14 @@ retirement walks. Running with `KSA_DLL_DIR` pointed at the 5901 DLL fails its f
 probe gained `ParameterTypes`/`ReturnTypes` queries. See
 [upgrade evidence and native acceptance](../plans/KSA_5949_UPGRADE.md).
 
+## Camera cutscene orbit hand-back
+
+`CameraCutsceneChecks` pins the private `OrbitController` members camera-controller-override's
+"Leave camera at end" reaches by string reflection (`GetFrame2Ecl(IFollowable, CameraReferenceFrame)`
+and the six `_prevView*`/`_*Vel` spring doubles), the public `Azimuth/Elevation/DistancePower` and
+`OrbitView` pose fields, and that `OnFrame` still drives three `SpringInterpDriven` springs through
+`GetFrame2Ecl`. A rename would otherwise fail silently at runtime (camera snaps back).
+
 ## KSA 5901 compatibility
 
 `Ksa5901Checks` reads CURRENT KSA.dll metadata for every 5901 seam a fix depends on: `EngineController.Rockets`/`Rocket.Core`, `PartInstance.DropStaleConnectors` and its world/blueprint load callers, the `RecomputeRocketControls` Zero reset reached through `EnsureDerived`/`FlushDirtyDerived`, clutter slot resolution and the native `HasViewportSlot` guard, and the Crew Clock draw/anchor calls. Running with `KSA_DLL_DIR` pointed at the 5801 DLL fails it. The free-fallin live shader check now finds Content through the same build-time `KSAFolder` fallback as the probes instead of skipping on a plain run.

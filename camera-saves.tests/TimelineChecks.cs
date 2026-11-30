@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using Brutal.Numerics;
+using MeowSci.CameraControllerOverrideLib.Model;
+using MeowSci.CameraControllerOverrideLib.Runtime;
+using MeowSci.KsaAbstractions;
+
+/// <summary>Chaining, blending, cuts and end-of-cutscene behaviour.</summary>
+internal static class TimelineChecks
+{
+    public static void Run()
+    {
+        var start = Check.Pose(100, 0, 10);
+        var zoomIn = CameraStep.CreateDefault(StepKind.Zoom);
+        (zoomIn.EndDistance, zoomIn.Duration, zoomIn.Easing) = (50, 3, EasingType.EaseIn);
+        var orbit = CameraStep.CreateDefault(StepKind.Orbit);
+        (orbit.OrbitDegrees, orbit.Duration, orbit.Easing) = (120, 4, EasingType.EaseOut);
+        var steps = new List<CameraStep> { zoomIn, orbit };
+
+        var hard = new CutsceneTimeline(steps, 0, start, 1, new CutsceneSettings { BlendSteps = false, ReturnToStart = false });
+        Check.Near(hard.Duration, 7, 1e-9, "duration is the sum of steps");
+        Check.SamePose(hard.Evaluate(3), hard.Evaluate(3 - 1e-9), 1e-6, "steps chain end-to-start");
+        Check.Near(hard.EndPose.Distance, 50, 1e-9, "orbit continues at the zoom's end distance");
+        Check.Near(hard.EndPose.Azimuth, 120, 1e-9, "orbit sweeps from the zoom's end");
+
+        var blended = new CutsceneTimeline(steps, 0, start, 1, new CutsceneSettings { BlendSteps = true, BlendSeconds = 0.2, ReturnToStart = false });
+        Check.SamePose(blended.EndPose, hard.EndPose, 1e-9, "blending does not change the end shot");
+        Check.SamePose(blended.Evaluate(2.5), hard.Evaluate(2.5), 1e-12, "outside the blend window nothing changes");
+        double hardKink = VelocityJump(hard, 3), smoothKink = VelocityJump(blended, 3);
+        Check.That(hardKink > 1, $"unblended boundary kinks velocity ({hardKink:0.##})");
+        Check.That(smoothKink < hardKink * 0.05, $"blended boundary is smooth ({smoothKink:0.###} vs {hardKink:0.##})");
+        foreach (double edge in new[] { 2.9, 3.1 })
+            Check.That(VelocityJump(blended, edge) < hardKink * 0.05, $"blend window edge {edge} is smooth");
+        Check.That(MaxStep(blended, 2.8, 3.2) < 0.15, "blended position is continuous (≤ ~100 m/s, no jump)");
+
+        // An explicit start elsewhere is a deliberate cut and is never smoothed.
+        var cut = CameraStep.CreateDefault(StepKind.Zoom);
+        (cut.StartFromCurrent, cut.StartDistance, cut.EndDistance, cut.Duration) = (false, 300, 280, 2);
+        var withCut = new CutsceneTimeline(new List<CameraStep> { zoomIn, cut }, 0, start, 1,
+            new CutsceneSettings { BlendSteps = true, ReturnToStart = false });
+        var cutUnblended = new CutsceneTimeline(new List<CameraStep> { zoomIn, cut }, 0, start, 1,
+            new CutsceneSettings { BlendSteps = false, ReturnToStart = false });
+        foreach (double t in new[] { 2.95, 2.999, 3.05 })
+            Check.SamePose(withCut.Evaluate(t), cutUnblended.Evaluate(t), 1e-12, $"no blending around a cut ({t})");
+        Check.Near(withCut.Evaluate(3.0).Distance, 300, 1e-9, "the cut lands exactly");
+
+        var returning = new CutsceneTimeline(steps, 0, start, 1, new CutsceneSettings { ReturnToStart = true, ReturnDuration = 2 });
+        Check.Near(returning.Duration, 9, 1e-9, "return adds its duration");
+        Check.That(returning.IsReturning(8) && returning.StepIndexAt(8) == -1, "return phase reported");
+        Check.SamePose(returning.Evaluate(9), start with { Azimuth = 0 }, 1e-9, "return lands on the start pose");
+
+        var holding = new CutsceneTimeline(steps, 0, start, 1, new CutsceneSettings { ReturnToStart = true, HoldAtEnd = true });
+        Check.Near(holding.Duration, 7, 1e-9, "hold at end skips the return");
+        Check.SamePose(holding.Evaluate(100), holding.EndPose, 0, "hold stays on the end pose");
+
+        var fromSecond = new CutsceneTimeline(steps, 1, start, 1, new CutsceneSettings { ReturnToStart = false });
+        Check.That(fromSecond.StepIndexAt(0) == 1 && Math.Abs(fromSecond.Duration - 4) < 1e-9, "play from a later step");
+    }
+
+    /// <summary>Change in camera velocity across <paramref name="time"/> (m/s), from finite differences.</summary>
+    private static double VelocityJump(CutsceneTimeline timeline, double time)
+    {
+        const double h = 1e-4;
+        double3 p0 = Position(timeline, time - 2 * h), p1 = Position(timeline, time - h);
+        double3 p2 = Position(timeline, time + h), p3 = Position(timeline, time + 2 * h);
+        return ((p3 - p2) / h - (p1 - p0) / h).Length();
+    }
+
+    private static double MaxStep(CutsceneTimeline timeline, double from, double to)
+    {
+        double max = 0;
+        for (double t = from; t < to; t += 0.001) max = Math.Max(max, (Position(timeline, t + 0.001) - Position(timeline, t)).Length());
+        return max;
+    }
+
+    private static double3 Position(CutsceneTimeline timeline, double time) => PoseGeometry.Position(timeline.Evaluate(time));
+}

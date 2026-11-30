@@ -1,5 +1,15 @@
 # Camera / View Mods — Game Integration Scope
 
+## camera-controller-override cutscene rework (2026-11-30, KSA 5949)
+
+Code change, game build unchanged. The speed-based keyframe system was replaced by a
+target-relative cutscene designer (see [camera-controller-override](#camera-controller-override)).
+New game seams: `ViewportRegistry.IsMainCamera`, `Vehicle.GetHelm2Cce/GetEnu2Cce`,
+`IRadius.MeanRadius`, and — for *Leave camera at end* — string reflection on the private
+`OrbitController.GetFrame2Ecl` and six private spring fields, now pinned by
+`ksa-upgrade.tests/CameraCutsceneChecks.cs` against the real 5949 `KSA.dll`. Managed checks pass
+(`camera-saves.tests`, `ksa-upgrade.tests`); no native in-game run was possible.
+
 ## KSA 5901 → 5949 verification (2026-11-25)
 
 No code change. `Camera`, `OrbitController`, `FlyController`, `FixedController`, `IvaController`, `GameViewport` and
@@ -268,48 +278,61 @@ repo root `~/repos/meow-sci/unscience`.
 
 ## camera-controller-override
 
-**Purpose** — Cinematic camera animation system (zoom / orbit / loopy-orbit / spiral / shake /
-pan / rotate, keyframe sequences, animation groups, return-to-start). When a sequence is playing,
-it intercepts the active camera controller's per-frame update and drives the camera transform
-itself instead of letting the game position the camera.
+**Purpose** — Camera cutscene designer. Authors target-relative camera steps (zoom / spiral /
+zoom-to-offset with fixed start→end distances and optional start/end azimuth+elevation, orbit,
+loopy orbit, pan, rotate, shake, hold, simultaneous groups), blends step boundaries, and plays the
+cutscene on the main camera by intercepting the active controller's per-frame update. Cutscenes are
+self-contained (steps + settings) and reusable on any vehicle via a JSON library.
 
 **Unscience integration**
 
-- `CameraControllerOverrideSubmod` (`camera-controller-override.lib/CameraControllerOverrideSubmod.cs`)
-  owns all UI config + a `KeyframeSequencePlayer`, exposed via `SequencePlayer`.
-- Patch wiring: the host sets `CameraControllerOverridePatches.SequencePlayer` then calls
-  `Apply(Harmony)` (standalone: `camera-controller-override/Patcher.cs:18-20`; unscience:
-  `unscience/Patcher.cs:59-63`, player wired at `unscience/Mod.cs:108`).
-- `CameraControllerOverrideSubmod.Instance` (static, set in `Initialize()`) is the reusable entry point
-  for driving sequences programmatically.
+- `CameraControllerOverrideSubmod` (`camera-controller-override.lib/CameraControllerOverrideSubmod*.cs`)
+  owns a `CutsceneEditor`, the `CutsceneLibrary`, the modal `StepEditorModal` and a `CutscenePlayer`,
+  exposed via `Player`.
+- Patch wiring: the host sets `CameraControllerOverridePatches.Player` then calls `Apply(Harmony)`
+  (standalone: `camera-controller-override/Patcher.cs`; unscience: `unscience/Patcher.cs`
+  `CameraCutscenePlayer`, wired at `unscience/Mod.cs`).
+- `CameraControllerOverrideSubmod.Instance` (static, set in `Initialize()`) exposes `Cutscene`,
+  `SetCutscene`, `Play(firstStep)` and `Player` for other mods.
 
-**UI/hotkeys** — Standalone window toggled with **F11** (`camera-controller-override/Mod.cs:51`),
+**UI/hotkeys** — Standalone window toggled with **F11** (`camera-controller-override/Mod.cs`),
 rendered in `OnAfterUi`. Embedded copy renders as a collapsible section inside the unscience window.
-No game hotkeys are rebound; `HotkeyGuard` is applied to block game keys while typing in ImGui.
+No game hotkeys are rebound; `HotkeyGuard` blocks game keys while typing (cutscene name field).
 
-**Persistence** — Scene saves store the authored recipes (see the
-[save adapter notes](#hot-pursuit-saveload-adapter-featuresaves) at the end of this file); playback
-restores stopped. Offsets are recomputed from the live camera on replay, so the 5638 follow-relative
-change needs no payload migration.
+**Persistence** — Scene saves store the edited cutscene and any open group in the existing
+`camera-controller-override` v1 record (additive fields); legacy keyframe records migrate with
+warnings. Playback restores stopped. The library lives in `.unscience/camera-cutscenes/` outside
+scene saves. See [saves](saves.md) and `plans/saves-acceptance.md`.
+
+**Coordinate model (no game coupling beyond the members below)** — poses are `(focus, distance,
+azimuth, elevation, roll, look yaw/pitch)` in a target frame; the camera is written as
+`Camera.PositionCce` (follow-relative) + `LocalRotation` from `Camera.LookAtRotation`. Frames copy
+KSA's own orbit-camera constructions: Vehicle = `Concatenate(Rx(π), Vehicle.GetHelm2Cce())`
+(KSA "Chase"), Horizon = `Vehicle.GetEnu2Cce()` (KSA "Surface"), Stars = identity, fallback
+`IOrientation.GetBodyFixed2Ecl()`.
 
 **Integration points**
 
-| # | Kind | Mod code (file:line) | Game target (Type.Member + signature) | Decomp path (NEW) | In NEW? | Δ vs OLD | Risk/notes |
-|---|------|----------------------|----------------------------------------|-------------------|---------|----------|------------|
-| 1 | Reflection (AccessTools.Method) + Harmony prefix | `camera-controller-override.lib/CameraControllerOverridePatches.cs:25,29` | `KSA.OrbitController.OnFrame(IViewport inViewport, double inDeltaTime)` — `public override void` | `KSA/OrbitController.cs:487` | Yes | **Retyped @5402** — first param `Viewport` → `IViewport` (OLD `KSA/OrbitController.cs:468`); still the only `OnFrame` overload, so string resolution stays unambiguous | Method target resolves. Bound via `using KSA;` → `KSA.OrbitController` (NOT `RenderCore.Input.Controllers.OrbitController`). The prefix never names the viewport param, so the retype is invisible to it. |
-| 2 | Reflection (AccessTools.Method) + Harmony prefix | `camera-controller-override.lib/CameraControllerOverridePatches.cs:26,31` | `KSA.FlyController.OnFrame(IViewport inViewport, double inDeltaTime)` — `public override void` | `KSA/FlyController.cs:653` | Yes | **Retyped @5402** — `Viewport` → `IViewport` (OLD `KSA/FlyController.cs:653`); only `OnFrame` overload (`OnFrameEditor` at `:742` is a different name) | Method target resolves. Bound to `KSA.FlyController`. |
-| 3 | Harmony arg injection (`__instance`) | `camera-controller-override.lib/CameraControllerOverridePatches.cs:42` | `KSA.Controller` (base of both controllers) | `KSA/Controller.cs:8` | Yes | None (`Controller.OnFrame` virtual retyped to `IViewport` at `:62`; class otherwise identical) | Base type unchanged; `__instance` typing OK. |
-| 4 | Harmony arg injection (by param NAME) | `camera-controller-override.lib/CameraControllerOverridePatches.cs:42` | `OnFrame` parameter `double inDeltaTime` | `KSA/OrbitController.cs:487`, `KSA/FlyController.cs:653` | Yes | None | Param name `inDeltaTime` matches in both controllers/versions. The prefix deliberately does not bind `inViewport`, which is why the 5402 `Viewport` → `IViewport` retype needed no mod change. |
-| 5 | Direct field read (`__instance.Camera`) — **FIXED (Phase 4)** | `camera-controller-override.lib/CameraControllerOverridePatches.cs:42,54` | `KSA.Controller.Camera : Camera` (public field; `KSA.Camera : Transform3D`) | `KSA/Controller.cs:12` | Yes | None | Was a Harmony field injector `Transform3D ___Transform` binding to a **non-existent** field (the camera is `Camera`, not `Transform`; `KSA/Controller.cs` contains no `Transform` member in 5348 or 5402 — a `Transform` field exists only on the unrelated `RenderCore.Input.Controllers.CameraController`). Harmony 2.4.2 validates injected field names at patch time, so `harmony.Patch` **threw** → the prefix never attached AND the throw aborted the rest of the supermod chain. Now the prefix reads `__instance.Camera` (a `Transform3D`) directly and passes it to `Update`. |
-| 6 | Direct typed API (read chain) | `camera-controller-override.lib/Animation/AnimationHelpers.cs:33-34` (fallback for unfollowed cameras and custom look-at providers only) | `KSA.Controller.Camera` (field) → `KSA.Camera.Following` (`IFollowable?` prop) → `IFollowable.GetPositionEcl() : double3` | `KSA/Controller.cs:12`, `KSA/Camera.cs:158` @5638, `KSA/IPosition.cs:7` | Yes | None; **use narrowed @5638** | Absolute target position is no longer subtracted for a following camera (see #6b). Still converts a custom absolute `LookAtTargetProvider` into an offset. |
-| 6b | Direct typed API (read/write) | `AnimationHelpers.cs:43-57` (`GetTargetOffset`/`SetTargetOffset`), used by `KeyframeSequencePlayer`, `AnimationGroup` and all `Animation/Animations/*` | `KSA.Camera.PositionCce { get; set; } : double3` (follow-relative position in ECL axes) + `Camera.Following` | `KSA/Camera.cs:81` @5638 | Yes | **NEW use @5638** | Exactly `PositionEcl - Following.GetPositionEcl()` (`Camera.cs:110-128`) without the absolute round-trip, whose double precision is metres at interstellar distances (rev 5499). Same member stock `OrbitController` writes (`:634,642`). Unfollowed cameras fall back to absolute `PositionEcl`. |
-| 7 | Direct typed API (static) | `AnimationHelpers.cs:77`, `Animation/Animations/SpiralZoomOutAnimation.cs:128`, `Animation/Animations/SpiralZoomInAnimation.cs:137` | `KSA.Camera.LookAtRotation(double3 forwardEcl, double3 upEcl) : doubleQuat` — `public static` | `KSA/Camera.cs:203` @5638 | Yes | None (OLD `KSA/Camera.cs:198`) | Static helper, compile-time bound. Signature identical. |
-| 8 | Direct typed API (read/write) | `AnimationHelpers.cs:47,56` (unfollowed fallback); log lines only elsewhere | `KSA.Transform3D.PositionEcl { get; set; } : double3` — `public virtual` | `KSA/Transform3D.cs:15` | Yes | None; **use narrowed @5638** | Only moves a camera that follows nothing; following cameras are moved through #6b. `ZoomOut`/`SpiralZoomOut` still read it for a direction-only fallback when the camera sits on its target. |
-| 9 | Direct typed API (read/write) | `KeyframeSequencePlayer.cs:450,474,531` + `Animation/Animations/*` | `KSA.Transform3D.LocalRotation : doubleQuat` — `public` field | `KSA/Transform3D.cs:13` | Yes | None (file byte-identical) | Mutates the controller's `Camera` by reference to rotate the camera. Live since the Phase 4 fix of #5. |
-| 10 | Harmony patch (shared, required) | `camera-controller-override/Patcher.cs:20` (+ `unscience/Patcher.cs` via HotkeyGuard) | `MeowSci.KsaAbstractions.HotkeyGuard.Patch(Harmony)` | n/a (abstraction lib; targets game input — see HotkeyGuard scope) | Yes | n/a | Blocks game hotkeys while typing in ImGui. Per-mod requirement. |
-| 11 | Lifecycle (StarMap attributes) | `camera-controller-override/Mod.cs:19,22,38,45,60` | `StarMap.API` `[StarMapMod]`, `[StarMapImmediateLoad]`, `[StarMapAllModsLoaded]`, `[StarMapBeforeGui]`, `[StarMapAfterGui]`, `[StarMapUnload]` | StarMap library | Yes | n/a | Standalone load lifecycle. |
+| # | Kind | Mod code | Game target (Type.Member + signature) | Decomp path (5949) | Risk/notes |
+|---|------|----------|----------------------------------------|--------------------|------------|
+| 1 | Reflection (AccessTools.Method "OnFrame") + Harmony prefix | `CameraControllerOverridePatches.cs` `Apply` | `KSA.OrbitController.OnFrame(IViewport, double inDeltaTime)` | `KSA/OrbitController.cs:487` | Single overload; prefix binds `__instance` + `inDeltaTime` only. Bound to `KSA.OrbitController` (not RenderCore). |
+| 2 | Reflection (AccessTools.Method "OnFrame") + Harmony prefix | same | `KSA.FlyController.OnFrame(IViewport, double inDeltaTime)` | `KSA/FlyController.cs:658` | Fly camera integrates from the live transform, so no hand-back is needed. |
+| 3 | Direct field read | `CameraControllerOverridePatches.OnFramePrefix` | `KSA.Controller.Camera` (public field) | `KSA/Controller.cs:12` | The live camera mutated by playback. |
+| 4 | Direct static call | `CameraControllerOverridePatches`, `CutscenePlayer.Update` | `KSA.ViewportRegistry.IsMainCamera(Camera)` | `KSA/ViewportRegistry.cs:101` | Restricts playback/capture to the main view (secondary Hot Pursuit/Add Camera views untouched). |
+| 5 | Direct read/write | `Game/CameraRig.cs` | `Camera.PositionCce { get; set; }`, `Camera.Following`, `Transform3D.LocalRotation`, static `Camera.LookAtRotation(double3, double3)` | `KSA/Camera.cs:83,221` | Follow-relative offset; never subtracts absolute ECL (interstellar precision, 5499). Playback requires a follow target. |
+| 6 | Direct API | `Game/TargetFrame.cs` | `Vehicle.GetHelm2Cce()`, `Vehicle.GetEnu2Cce()`, `IOrientation.GetBodyFixed2Ecl()`, `doubleQuat.Concatenate/CreateFromAxisAngle` | `KSA/Vehicle.cs:4330,4368`, `KSA/IOrientation.cs` | Mirrors `OrbitController.GetFrame2Ecl` Chase/Surface constructions (`KSA/OrbitController.cs:229-266`). A change there changes what "Vehicle"/"Horizon" mean. |
+| 7 | Direct read | `Game/CameraRig.DistanceScale` | `IRadius.MeanRadius` | `KSA/IRadius.cs:5` | "Target radii" distance unit. |
+| 8 | **Reflection (private method)** | `Game/OrbitHandback.cs` | `OrbitController.GetFrame2Ecl(IFollowable, CameraReferenceFrame) : doubleQuat` (private) | `KSA/OrbitController.cs:229` | Hold-at-end hand-back. Pinned in `ksa-upgrade.tests/CameraCutsceneChecks.cs`. Also used by Iron Man. |
+| 9 | **Reflection (private fields)** | `Game/OrbitHandback.cs` | `OrbitController._prevViewAzimuth/_prevViewElevation/_prevViewDistancePower/_azimuthVel/_elevationVel/_distancePowerVel` (double) | `KSA/OrbitController.cs:76-86` | Spring targets/velocities of `MathEx.SpringInterpDriven`; leaving them stale would kick the camera. Pinned in `CameraCutsceneChecks`. Failure → status message, camera snaps back (no crash). |
+| 10 | Direct write | `Game/OrbitHandback.cs` | `OrbitController.Azimuth/Elevation/DistancePower` (public), `OrbitView.Azimuth/Elevation/DistancePower/OffsetPart/ReferenceFrame`, `Program.Editor`, `Vehicle.CenterOfMassAsmb`, `Part.PositionVehicleAsmb` | `KSA/OrbitController.cs:72-76`, `KSA/OrbitView.cs` | Reproduces `OnFrame`'s non-editor focus (`(focusGeom - CoM)` in body-fixed axes) and `look = (cosE·cosA, cosE·sinA, sinE)` in the reference frame. `OrbitView` is native-saved, so a held end pose persists through KSA's own save. Skipped in the vehicle editor. |
+| 11 | Harmony patch (shared, required) | `camera-controller-override/Patcher.cs` (+ `unscience/Patcher.cs`) | `HotkeyGuard.Patch(Harmony)` | n/a | Blocks game hotkeys while typing in ImGui. |
+| 12 | Lifecycle (StarMap attributes) | `camera-controller-override/Mod.cs` | `[StarMapMod]`, `[StarMapAllModsLoaded]`, `[StarMapBeforeGui]`, `[StarMapAfterGui]`, `[StarMapUnload]` | StarMap | Standalone load lifecycle. |
 
-**Game assets referenced** — None. The mod only manipulates camera transforms via math (`Brutal.Numerics`); it loads no textures, models, shaders, or `Content/` files.
+**Game assets referenced** — None. Library files are mod data under `KsaPaths.ModDataDir`.
+
+**Behavioral watch items (need a live pass)** — the chase/horizon frame conventions (azimuth 0 =
+behind, + elevation = above), the orbit hand-back reproducing the final position exactly, and
+camera-mode switches mid-playback (controller rebind after 0.25 s).
 
 **Update-risk findings (5117 → 5261)**
 
