@@ -11,7 +11,8 @@ internal static class StepFields
     /// <summary>Largest distance/offset the editor accepts (the validator allows more for saved data).</summary>
     private const double MaxDistance = 1e8;
 
-    public static void Render(CameraStep step, CutsceneSettings settings, ref string? captureError)
+    /// <param name="isOpening">First step of the cutscene: zooms may define an explicit start shot.</param>
+    public static void Render(CameraStep step, CutsceneSettings settings, bool isOpening, ref string? captureError)
     {
         string unit = settings.ScaleToTargetSize ? "R" : "m";
         switch (step.Kind)
@@ -19,7 +20,7 @@ internal static class StepFields
             case StepKind.Zoom:
             case StepKind.Spiral:
             case StepKind.ZoomToOffset:
-                RenderZoom(step, settings, unit, ref captureError);
+                RenderZoom(step, settings, unit, isOpening, ref captureError);
                 break;
             case StepKind.Orbit:
                 Fields.Row("Orbit (°)", "Degrees around the target. Positive moves the camera to its right, negative to its left.");
@@ -50,6 +51,9 @@ internal static class StepFields
             case StepKind.Move:
                 RenderMove(step, settings, unit, ref captureError);
                 break;
+            case StepKind.Snap:
+                RenderSnap(step, settings, unit, ref captureError);
+                break;
             case StepKind.Shake:
                 Fields.Row("Shakes");
                 int count = step.ShakeCount;
@@ -60,13 +64,25 @@ internal static class StepFields
         }
     }
 
-    private static void RenderZoom(CameraStep step, CutsceneSettings settings, string unit, ref string? captureError)
+    private static void RenderZoom(CameraStep step, CutsceneSettings settings, string unit, bool isOpening, ref string? captureError)
     {
-        Fields.Row("Start", "Off: the camera first jumps to the start distance/angles (a cut, unless the previous step ended there).");
-        bool fromCurrent = step.StartFromCurrent;
-        if (ImGui.Checkbox("From current camera##zfc", ref fromCurrent)) step.StartFromCurrent = fromCurrent;
+        // Only the opening step may set its own start shot; every later step continues from the previous one.
+        bool explicitStart = isOpening && !step.StartFromCurrent;
+        Fields.Row("Start", isOpening
+            ? "Off: playback opens with a cut from the live camera to the start distance/angles below."
+            : "Continues exactly from where the previous step ends.");
+        if (isOpening)
+        {
+            bool fromCurrent = step.StartFromCurrent;
+            if (ImGui.Checkbox("From current camera##zfc", ref fromCurrent)) step.StartFromCurrent = fromCurrent;
+        }
+        else
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled("Continues from the previous step");
+        }
 
-        if (!step.StartFromCurrent)
+        if (explicitStart)
         {
             Fields.Row($"Start distance ({unit})");
             Double("##zsd", step, s => s.StartDistance, (s, v) => s.StartDistance = v, 0.5f, CutsceneValidator.MinDistance, MaxDistance, "%.1f");
@@ -79,23 +95,26 @@ internal static class StepFields
         if (ImGui.Checkbox("Set start/end angles##zsa", ref setAngles)) step.SetAngles = setAngles;
         if (step.SetAngles)
         {
-            if (!step.StartFromCurrent)
+            if (explicitStart)
             {
                 Fields.Row("Start azimuth (°)");
                 Double("##zsaz", step, s => s.StartAzimuth, (s, v) => s.StartAzimuth = v, 1f, -36000, 36000, "%.0f");
                 Fields.Row("Start elevation (°)");
                 Double("##zsel", step, s => s.StartElevation, (s, v) => s.StartElevation = v, 0.5f, -90, 90, "%.0f");
             }
-            Fields.Row("End azimuth (°)", step.StartFromCurrent ? "Reached the short way round from the current camera." : "Swept exactly as typed (e.g. 0 → 360 is a full turn).");
+            Fields.Row("End azimuth (°)", explicitStart ? "Swept exactly as typed (e.g. 0 → 360 is a full turn)." : "Reached the short way round from where the camera is.");
             Double("##zeaz", step, s => s.EndAzimuth, (s, v) => s.EndAzimuth = v, 1f, -36000, 36000, "%.0f");
             Fields.Row("End elevation (°)");
             Double("##zeel", step, s => s.EndElevation, (s, v) => s.EndElevation = v, 0.5f, -90, 90, "%.0f");
         }
 
         Fields.Row("Use camera", "Copy the live camera's distance and angles (relative to the target) into the step.");
-        if (Fields.Button(" Capture start ##zcs"))
-            Capture(step, settings, isStart: true, ref captureError);
-        ImGui.SameLine(0, 8);
+        if (isOpening)
+        {
+            if (Fields.Button(" Capture start ##zcs"))
+                Capture(step, settings, isStart: true, ref captureError);
+            ImGui.SameLine(0, 8);
+        }
         if (Fields.Button(" Capture end ##zce"))
             Capture(step, settings, isStart: false, ref captureError);
 
@@ -114,6 +133,44 @@ internal static class StepFields
             Fields.Row($"Focus {z} ({unit})");
             Double("##fz", step, s => s.FocusZ, (s, v) => s.FocusZ = v, 0.1f, -MaxDistance, MaxDistance, "%.2f");
         }
+    }
+
+    private static void RenderSnap(CameraStep step, CutsceneSettings settings, string unit, ref string? captureError)
+    {
+        Fields.Row("Use camera", "Fill every value below from the live camera (relative to the target, in the cutscene frame). Frame the shot with the mouse first.");
+        if (Fields.Button(" Capture from camera ##snc"))
+        {
+            var shot = LiveCamera.TryCapture(settings, out captureError);
+            if (shot is { } s)
+            {
+                step.SnapDistance = Math.Max(CutsceneValidator.MinDistance, Math.Round(s.Distance, 2));
+                step.SnapAzimuth = Math.Round(s.Azimuth, 2);
+                step.SnapElevation = Math.Round(s.Elevation, 2);
+                step.SnapRoll = Math.Round(s.Roll, 2);
+                step.SnapLookYaw = Math.Round(s.LookYaw, 2);
+                step.SnapLookPitch = Math.Round(s.LookPitch, 2);
+                (step.SnapFocusX, step.SnapFocusY, step.SnapFocusZ) = (0, 0, 0);
+            }
+        }
+        Fields.Row($"Distance ({unit})", "From the focus point.");
+        Double("##snd", step, s => s.SnapDistance, (s, v) => s.SnapDistance = v, 0.5f, CutsceneValidator.MinDistance, MaxDistance, "%.2f");
+        Fields.Row("Azimuth (°)", "0 behind, 90 right, 180 front of the target (in the cutscene frame).");
+        Double("##sna", step, s => s.SnapAzimuth, (s, v) => s.SnapAzimuth = v, 1f, -36000, 36000, "%.2f");
+        Fields.Row("Elevation (°)", "Positive = above the target, looking down.");
+        Double("##sne", step, s => s.SnapElevation, (s, v) => s.SnapElevation = v, 0.5f, -90, 90, "%.2f");
+        Fields.Row("Roll (°)", "Rotation around the line of sight; 0 = level.");
+        Double("##snr", step, s => s.SnapRoll, (s, v) => s.SnapRoll = v, 1f, -36000, 36000, "%.2f");
+        Fields.Row("Look yaw (°)", "Look away from the focus; positive = right.");
+        Double("##sny", step, s => s.SnapLookYaw, (s, v) => s.SnapLookYaw = v, 0.5f, -3600, 3600, "%.2f");
+        Fields.Row("Look pitch (°)", "Look away from the focus; positive = up.");
+        Double("##snp", step, s => s.SnapLookPitch, (s, v) => s.SnapLookPitch = v, 0.5f, -89, 89, "%.2f");
+        var (x, y, z) = AxisLabels(settings.Frame);
+        Fields.Row($"Focus {x} ({unit})", "Point on the target to look at (0,0,0 = centre).");
+        Double("##snfx", step, s => s.SnapFocusX, (s, v) => s.SnapFocusX = v, 0.1f, -MaxDistance, MaxDistance, "%.2f");
+        Fields.Row($"Focus {y} ({unit})");
+        Double("##snfy", step, s => s.SnapFocusY, (s, v) => s.SnapFocusY = v, 0.1f, -MaxDistance, MaxDistance, "%.2f");
+        Fields.Row($"Focus {z} ({unit})");
+        Double("##snfz", step, s => s.SnapFocusZ, (s, v) => s.SnapFocusZ = v, 0.1f, -MaxDistance, MaxDistance, "%.2f");
     }
 
     private static readonly string[] MoveModeNames = { "Keep", "Set to", "Change by" };
@@ -222,6 +279,7 @@ internal static class StepFields
     /// <summary>Timing rows shared by every non-group step.</summary>
     public static void RenderTiming(CameraStep step)
     {
+        if (step.Kind == StepKind.Snap) return; // instantaneous
         Fields.Row("Duration (s)");
         Double("##dur", step, s => s.Duration, (s, v) => s.Duration = v, 0.05f, CutsceneValidator.MinDuration, 600, "%.2f");
         if (step.Kind == StepKind.Hold) return;

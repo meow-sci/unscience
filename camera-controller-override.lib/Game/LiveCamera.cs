@@ -4,7 +4,7 @@ using MeowSci.CameraControllerOverrideLib.Runtime;
 namespace MeowSci.CameraControllerOverrideLib.Game;
 
 /// <summary>The main camera's current shot, expressed in a cutscene's frame and distance unit.</summary>
-public readonly record struct LiveShot(double Distance, double Azimuth, double Elevation);
+public readonly record struct LiveShot(double Distance, double Azimuth, double Elevation, double Roll, double LookYaw, double LookPitch);
 
 /// <summary>Reads the live main camera for "capture current camera" in the step editor.</summary>
 public static class LiveCamera
@@ -23,6 +23,7 @@ public static class LiveCamera
         var frame = TargetFrame.Resolve(target, settings.Frame);
         CameraPose pose = CameraRig.Capture(camera, frame);
         double scale = CameraRig.DistanceScale(target, settings);
-        return new LiveShot(pose.Distance / scale, AngleMath.WrapDegrees(pose.Azimuth), pose.Elevation);
+        return new LiveShot(pose.Distance / scale, AngleMath.WrapDegrees(pose.Azimuth), pose.Elevation,
+            AngleMath.WrapDegrees(pose.Roll), pose.LookYaw, pose.LookPitch);
     }
 }

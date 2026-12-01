@@ -11,12 +11,13 @@ namespace MeowSci.CameraControllerOverrideLib.Runtime;
 /// Sampling is stateless: <see cref="Evaluate"/> may be called for any time in any order.
 /// </summary>
 /// <remarks>
-/// Blending: around each continuous boundary a window of <see cref="CutsceneSettings.BlendSeconds"/>
+/// Blending: around each boundary a window of <see cref="CutsceneSettings.BlendSeconds"/>
 /// is replaced by a <see cref="PoseBridge"/> (monotone-limited cubic Hermite) from the outgoing
 /// step's pose/velocity at the window start to the incoming step's pose/velocity at the window
 /// end. Position and velocity stay continuous even when the steps meet at very different speeds,
-/// and a value moving one way (e.g. distance) never overshoots or reverses. A boundary that is a
-/// deliberate cut (the next step starts somewhere else) is never blended.
+/// and a value moving one way (e.g. distance) never overshoots or reverses. Every
+/// step continues exactly from the previous one's end (see <see cref="StepRuntime"/>), so every
+/// boundary is blendable; only the opening step can jump (from the live camera, at Play).
 /// </remarks>
 public sealed class CutsceneTimeline
 {
@@ -61,7 +62,7 @@ public sealed class CutsceneTimeline
         for (int i = Math.Max(0, firstStep); i < steps.Count; i++)
         {
             var runtime = StepRuntime.Create(steps[i]);
-            runtime.Begin(pose, scale);
+            runtime.Begin(pose, scale, isOpening: i == 0);
             _segments.Add(new Segment(runtime, time, i));
             time += runtime.Duration;
             pose = runtime.EndPose;
@@ -130,22 +131,17 @@ public sealed class CutsceneTimeline
     {
         var outRuntime = outgoing.Runtime;
         var inRuntime = incoming.Runtime;
-        var outEnd = outRuntime.EndPose;
-        var inStart = inRuntime.Evaluate(0);
-        var aligned = CameraPose.NearestTurn(outEnd, inStart);
-
-        double halfWindow = _settings.BlendSteps && outEnd.IsContinuousWith(aligned)
+        double halfWindow = _settings.BlendSteps
             ? Math.Min(_settings.BlendSeconds, Math.Min(outRuntime.Duration, inRuntime.Duration)) / 2.0
             : 0.0;
         if (halfWindow < 1e-4) return new Junction { HalfWindow = 0 };
 
         // Bridge from the outgoing step at (end - h) to the incoming one at (start + h), matching
-        // both poses and velocities; the incoming side is shifted by whole turns to line up.
-        var turnShift = aligned - inStart;
+        // both poses and velocities.
         double outAt = outRuntime.Duration - halfWindow;
         var bridge = new PoseBridge(
             outRuntime.Evaluate(outAt), Velocity(outRuntime, outAt),
-            inRuntime.Evaluate(halfWindow) + turnShift, Velocity(inRuntime, halfWindow),
+            inRuntime.Evaluate(halfWindow), Velocity(inRuntime, halfWindow),
             2.0 * halfWindow);
         return new Junction { HalfWindow = halfWindow, Bridge = bridge };
     }

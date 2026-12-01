@@ -47,21 +47,4 @@ public readonly record struct CameraPose(
         Roll = from.Roll + AngleMath.WrapDegrees(target.Roll - from.Roll),
         LookYaw = from.LookYaw + AngleMath.WrapDegrees(target.LookYaw - from.LookYaw),
     };
-
-    /// <summary>
-    /// True when the two poses describe the same shot (used to tell a continuous step boundary
-    /// from a deliberate cut). Tolerances are relative for distance/focus, absolute for angles.
-    /// </summary>
-    public bool IsContinuousWith(CameraPose other)
-    {
-        double scale = Math.Max(1.0, Math.Max(Distance, other.Distance));
-        const double angleTolerance = 0.05;
-        return Math.Abs(Distance - other.Distance) <= 1e-3 * scale
-            && (Focus - other.Focus).Length() <= 1e-3 * scale
-            && Math.Abs(Azimuth - other.Azimuth) <= angleTolerance
-            && Math.Abs(Elevation - other.Elevation) <= angleTolerance
-            && Math.Abs(Roll - other.Roll) <= angleTolerance
-            && Math.Abs(LookYaw - other.LookYaw) <= angleTolerance
-            && Math.Abs(LookPitch - other.LookPitch) <= angleTolerance;
-    }
 }

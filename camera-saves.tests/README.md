@@ -16,7 +16,7 @@ serializer) and checks:
   is level in a rotated orbit frame, refocuses an off-centre focus, takes the short way round
 - editor rules: groups move as one entry, collapse, cancel
 - scene saves through the real mapper and serializer: round trip, detached capture, invalid data,
-  every legacy keyframe kind migrated with warnings, legacy fields kept valid for older builds
+  other data versions (older, newer, pre-versioning keyframe/cutscene shapes) ignored, not parsed
 - the cutscene library: save/list/load/delete, name rules, corrupt files
 
 References `Brutal.Numerics.dll` from `$(KSAFolder)` (managed math only); no KSA.dll or native

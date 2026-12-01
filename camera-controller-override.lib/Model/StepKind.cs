@@ -28,6 +28,8 @@ public enum StepKind
     Group = 9,
     /// <summary>From wherever the camera is, move distance/azimuth/elevation/roll to set values or by set amounts.</summary>
     Move = 10,
+    /// <summary>Instant cut: set the complete camera pose (no duration, never blended).</summary>
+    Snap = 11,
 }
 
 /// <summary>How a <see cref="StepKind.Move"/> step treats one value. Persisted: append only.</summary>
@@ -47,7 +49,7 @@ public static class StepKinds
     /// <summary>Kinds offered by the "add step" dropdown, in menu order (groups are built separately).</summary>
     public static readonly StepKind[] Addable =
     {
-        StepKind.Zoom, StepKind.Spiral, StepKind.ZoomToOffset, StepKind.Move, StepKind.Orbit, StepKind.LoopyOrbit,
+        StepKind.Snap, StepKind.Zoom, StepKind.Spiral, StepKind.ZoomToOffset, StepKind.Move, StepKind.Orbit, StepKind.LoopyOrbit,
         StepKind.Pan, StepKind.Rotate, StepKind.Shake, StepKind.Hold,
     };
 
@@ -65,6 +67,7 @@ public static class StepKinds
         StepKind.Hold => "Hold",
         StepKind.Group => "Group",
         StepKind.Move => "Move",
+        StepKind.Snap => "Snap",
         _ => kind.ToString(),
     };
 
@@ -81,6 +84,7 @@ public static class StepKinds
         StepKind.Shake => "Head-shake that settles back on the original view.",
         StepKind.Hold => "Keep the current shot for a while.",
         StepKind.Group => "Run several steps at the same time.",
+        StepKind.Snap => "Instantly put the camera at an exact distance, angle, roll and look direction. Use it to make a cutscene start (or cut to) a reproducible shot.",
         StepKind.Move => "Start wherever the camera is and move its distance, azimuth, elevation and roll to set values or by set amounts.",
         _ => "",
     };

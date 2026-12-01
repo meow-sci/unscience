@@ -11,7 +11,7 @@ internal static class StepChecks
     {
         Check.That(CutsceneValidator.Check(step) == null, $"{step.Kind} defaults validate: {CutsceneValidator.Check(step)}");
         var runtime = StepRuntime.Create(step);
-        runtime.Begin(start, scale);
+        runtime.Begin(start, scale, isOpening: true); // explicit zoom starts apply to the opening step
         return runtime;
     }
 

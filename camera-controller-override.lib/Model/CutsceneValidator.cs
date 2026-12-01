@@ -30,11 +30,15 @@ public static class CutsceneValidator
             if (depth >= MaxGroupDepth) return "Groups are nested too deeply.";
             if (step.Children.Count == 0 || step.Children.Count > MaxGroupChildren) return $"A group needs 1-{MaxGroupChildren} steps.";
             foreach (var child in step.Children)
+            {
+                if (child?.Kind == StepKind.Snap) return "Group: a Snap cannot be part of a group.";
                 if (Check(child, depth + 1) is { } childError) return $"Group: {childError}";
+            }
             return null;
         }
 
         if (step.Children.Count != 0) return "Only groups may contain steps.";
+        if (step.Kind == StepKind.Snap) return CheckSnap(step);
         if (!InRange(step.Duration, MinDuration, MaxDuration)) return $"Duration must be {MinDuration}-{MaxDuration} s.";
 
         return step.Kind switch
@@ -67,6 +71,17 @@ public static class CutsceneValidator
             return "Azimuth must be within ±36000° and elevation within ±90°.";
         if (!Finite(step.RollDegrees, 360000)) return "Roll degrees out of range.";
         if (!Finite(step.FocusX, MaxDistance) || !Finite(step.FocusY, MaxDistance) || !Finite(step.FocusZ, MaxDistance))
+            return "Focus offset out of range.";
+        return null;
+    }
+
+    private static string? CheckSnap(CameraStep step)
+    {
+        if (!InRange(step.SnapDistance, MinDistance, MaxDistance)) return $"Distance must be {MinDistance}-{MaxDistance:G3}.";
+        if (!Finite(step.SnapAzimuth, 36000) || !InRange(step.SnapElevation, -90, 90)) return "Azimuth must be within ±36000° and elevation within ±90°.";
+        if (!Finite(step.SnapRoll, 36000)) return "Roll must be within ±36000°.";
+        if (!Finite(step.SnapLookYaw, 3600) || !InRange(step.SnapLookPitch, -89, 89)) return "Look yaw must be within ±3600° and look pitch within ±89°.";
+        if (!Finite(step.SnapFocusX, MaxDistance) || !Finite(step.SnapFocusY, MaxDistance) || !Finite(step.SnapFocusZ, MaxDistance))
             return "Focus offset out of range.";
         return null;
     }
@@ -106,7 +121,7 @@ public static class CutsceneValidator
     public static void Require(Cutscene? cutscene)
     {
         if (cutscene == null) throw new InvalidOperationException("Missing cutscene.");
-        if (cutscene.Format != Cutscene.CurrentFormat) throw new InvalidOperationException($"Unsupported cutscene format {cutscene.Format}.");
+        if (cutscene.Version != Cutscene.CurrentVersion) throw new InvalidOperationException($"Cutscene data version {cutscene.Version} is not {Cutscene.CurrentVersion}.");
         if (cutscene.Name == null || cutscene.Name.Length > MaxNameLength) throw new InvalidOperationException("Invalid cutscene name.");
         if (Check(cutscene.Settings) is { } settingsError) throw new InvalidOperationException(settingsError);
         if (cutscene.Steps == null || cutscene.Steps.Count > MaxSteps) throw new InvalidOperationException("Invalid step list.");

@@ -39,7 +39,8 @@ Shown in Unscience as **Camera Animations** (standalone dev host: F11 window).
 
 | Step | What it does | Key settings |
 |------|--------------|--------------|
-| Zoom | Move from a **start distance** to an **end distance** (fixed, independent of duration) | Start from current camera *or* explicit start; optional start/end azimuth+elevation |
+| Snap | Instant cut (no duration) to a complete, exact shot; the next step continues from it. Not allowed in groups | Distance, azimuth, elevation, roll, look yaw/pitch, focus X/Y/Z; *Capture from camera* fills all of them |
+| Zoom | Move from where the previous step ended to an **end distance** (fixed, independent of duration) | End distance; optional end azimuth+elevation. Opening step only: optional explicit start distance/angles |
 | Spiral Zoom | Zoom + roll around the line of sight | Zoom settings + roll degrees |
 | Zoom To Offset | Zoom while the focus slides from the target centre to a target-relative point | Zoom settings + focus X/Y/Z (frame axes) |
 | Move | Starts from wherever the camera is (ideal after orbits, whose end shot is hard to predict) and eases distance, azimuth, elevation and roll | Per value: Keep / Set to (absolute; angles take the short way) / Change by (fixed difference); optional Look at target (removes look-away); *Capture as targets* |
@@ -51,16 +52,22 @@ Shown in Unscience as **Camera Animations** (standalone dev host: F11 window).
 | Hold | Keep the shot | Duration |
 | Group | Run steps simultaneously; their changes are summed | Built with Start/Finish Group |
 
-Every step has duration, easing (Linear, Ease In = accelerate, Ease Out = decelerate,
+Every step except Snap has duration, easing (Linear, Ease In = accelerate, Ease Out = decelerate,
 Ease In-Out) and easing powers.
 
-**Zoom start / cuts.** With *From current camera* a zoom continues from wherever the previous step
-left the camera. With an explicit start, the camera starts exactly there; if that differs from the
-previous step's end it is a deliberate **cut**. *Capture start* / *Capture end* copy the live
-camera's distance and angles (relative to the target, in the cutscene frame) into the step, so you
-can frame a shot with the mouse and then record it. From the live camera, end azimuth is reached
-the short way round; with explicit start angles the sweep runs exactly as typed (0 → 360 is a full
-turn).
+**Continuity.** Every step starts exactly where the previous step ended (verified for every kind
+from random start poses, including near the frame's poles). There are no accidental cuts:
+- a **Snap** is the only way to cut mid-cutscene, and it is explicit;
+- only the **opening step** (first in the cutscene, or a group that is first) may give a zoom an
+  explicit start distance/angles — a cut from the live camera at Play. On any later zoom those
+  fields are hidden and ignored ("Continues from the previous step"); moving the step back to the
+  top re-enables them. For a reproducible opening shot, start the cutscene with a **Snap**.
+- **▶ play from this step** starts from the live camera and ignores the step's explicit start.
+
+*Capture end* (zooms), *Capture as targets* (Move) and *Capture from camera* (Snap) copy the live
+camera relative to the target, in the cutscene frame, so you can frame a shot with the mouse and
+record it. Continuing zooms reach their end azimuth the short way round; an opening zoom with
+explicit start angles sweeps exactly as typed (0 → 360 is a full turn).
 
 ## UI
 
@@ -85,7 +92,7 @@ back.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| Blend steps | on, 200 ms (0–2000) | Cross-fade around each continuous step boundary so speed/direction turn smoothly instead of snapping. Never applied to a cut. |
+| Blend steps | on, 200 ms (0–2000) | Bridge each step boundary so speed/direction turn smoothly instead of snapping (a Snap is never blended). |
 | Leave camera at end | off | Stop where the last step ended and hand the camera back there (see below). |
 | Settle time / easing | 1 s, Ease In-Out | Leave-camera-at-end only: how the orbit camera's unsupported parts (roll, look-away, off-centre focus) ease out before hand-back. 0 = instant. |
 | Return to start | on | When not leaving the camera, glide back to the pose playback started from (duration/easing). Off = the stock camera snaps back to its own view. |
@@ -120,7 +127,7 @@ sides ease to zero (Ease Out → Ease In still slows at the boundary). Verified 
 |--------|----------|----------------|
 | `Model/` | `Cutscene`, `CutsceneSettings`, `CameraStep` (serializable recipe), `StepKind`, `CutsceneValidator`, `CutsceneEditor` (add/move/group rules), `StepSummary` | none |
 | `Runtime/` | `CameraPose`, `PoseGeometry`, `AngleMath`, `StepRuntime` + per-kind runtimes, `CutsceneTimeline` (chaining, blending, return) | `Brutal.Numerics` only |
-| `Persistence/` | `SavedCameraSequence` + `CameraSaveMapper` (scene save), `SavedAnimation` (legacy migration), `CutsceneLibrary` | none |
+| `Persistence/` | `CameraSaveData` + `CameraSaveMapper` (versioned scene save), `CutsceneLibrary` | none |
 | `Game/` | `TargetFrame` (frame resolution), `CameraRig` (read/write camera), `OrbitHandback`, `LiveCamera` | KSA |
 | `UI/` | `StepEditorWindow`, `StepFields`, `Fields` | ImGui |
 | root | `CameraControllerOverrideSubmod` (+ `.Sequence/.Playback/.Library/.Saves` partials), `CutscenePlayer`, `CameraControllerOverridePatches` | KSA |
@@ -138,22 +145,24 @@ sides ease to zero (Ease Out → Ease In still slows at the boundary). Verified 
 ## Library
 
 `<KSA user dir>/.unscience/camera-cutscenes/<name>.json` — one validated JSON cutscene per file
-(steps + settings). Names must be valid file names (no separators, no leading dot, ≤ 64 chars).
-Writes go through a temp file. Library files are global: not part of any scene save.
+(steps + settings + `Version`). Names must be valid file names (no separators, no leading dot,
+≤ 64 chars). Writes go through a temp file. Library files are global: not part of any scene save.
+Files of another data version are not listed or loaded (they are left on disk untouched).
 
 ## Scene saves
 
 Saves the edited cutscene (name, steps, groups, all settings) and any group being built, under the
-existing `camera-controller-override` v1 record (additive `Cutscene` / `PendingGroupSteps` fields).
-Restores stopped, ready to Play from the loaded native camera pose. Playback progress, the start
-pose, the frame snapshot, the remembered main camera and the library are not part of the scene.
+`camera-controller-override` record, as `{ Version, Cutscene, PendingGroupSteps }`. Restores
+stopped, ready to Play from the loaded native camera pose. Playback progress, the start pose, the
+frame snapshot, the remembered main camera and the library are not part of the scene.
 
-**Legacy records** (speed-based keyframes) migrate on load: zoom/spiral speeds become fixed end
-distances assuming a 100 m start, loopy amplitudes in metres become degrees, shake speed×count is
-rounded to whole shakes, legacy sequences keep unblended playback. Every lossy conversion is
-reported as a save warning, which retains the original record until the user accepts the current
-setup. The legacy keyframe arrays are written empty, so an older build reading a newer save sees an
-empty sequence rather than rejecting the record.
+**Versioning — no backwards compatibility.** `Cutscene.CurrentVersion` versions everything this
+submod saves (scene record and library files). Bump it on any change to the saved shape or meaning.
+On load, data with any other version (including everything written before versioning, e.g. the old
+speed-based keyframe records) is **ignored**: reported as info, the scene starts with an empty
+cutscene, and the next save writes the current version. There are deliberately no migrations or
+compatibility shims (owner decision; this overrides the general save-compatibility rule for this
+submod). The coordinator's envelope version stays 1 so an ignored record never blocks saving.
 
 Scene persistence is registered by the Unscience host through `ISaveParticipantSource`. See
 [save behavior](../unscience/README.md#scene-saves) and [saves acceptance](../plans/saves-acceptance.md).
@@ -162,8 +171,9 @@ Scene persistence is registered by the Unscience host through `ISaveParticipantS
 
 `dotnet run --project camera-saves.tests` — geometry round trips, every step kind (fixed distances
 independent of duration, angle sweeps, scaling), timeline chaining, blend position/velocity
-continuity, cuts, return/hold, editor ordering/grouping, save round trip, legacy migration,
-invalid-data rejection and the library. `ksa-upgrade.tests` pins the `OrbitController` reflection
+continuity, step-to-step continuity for every kind, Snap, opening-only explicit starts,
+return/hold, editor ordering/grouping, save round trip, other-version data ignored, invalid-data
+rejection and the library. `ksa-upgrade.tests` pins the `OrbitController` reflection
 targets used by *Leave camera at end*. Native in-game playback still needs a manual pass.
 
 ## Dependencies

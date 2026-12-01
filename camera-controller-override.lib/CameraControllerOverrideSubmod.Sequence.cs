@@ -19,15 +19,19 @@ public partial class CameraControllerOverrideSubmod
         UI.Fields.Combo("##cco_addkind", ref _addKindIndex, AddableNames);
         ImGui.SetItemTooltip(StepKinds.Description(StepKinds.Addable[_addKindIndex]));
         ImGui.SameLine(0, 8);
-        if (ImGui.Button(" Add ##cco_add"))
+        bool snapIntoGroup = _editor.IsBuildingGroup && StepKinds.Addable[_addKindIndex] == StepKind.Snap;
+        if (UI.Fields.Button(" Add ##cco_add", !snapIntoGroup, snapIntoGroup ? "A Snap is instant and cannot be part of a group." : null))
         {
             string context = _editor.IsBuildingGroup ? "Will be added to the group being built." : "Will be appended to the sequence.";
-            _stepEditor.OpenAdd(StepKinds.Addable[_addKindIndex], context, AddStep);
+            _stepEditor.OpenAdd(StepKinds.Addable[_addKindIndex], context, IsNextStepOpening, AddStep);
         }
 
         ImGui.Spacing();
         RenderGroupBuilder();
     }
+
+    /// <summary>A step added now (directly or via the open group) becomes the cutscene's first step.</summary>
+    private bool IsNextStepOpening => _editor.Cutscene.Steps.Count == 0;
 
     private void AddStep(CameraStep step)
     {
@@ -52,11 +56,11 @@ public partial class CameraControllerOverrideSubmod
         {
             int child = i;
             ImGui.PushID($"pg{i}");
-            ImGui.BulletText(StepSummary.Describe(pending[i], Settings.ScaleToTargetSize));
+            ImGui.BulletText(StepSummary.Describe(pending[i], Settings.ScaleToTargetSize, IsNextStepOpening));
             ImGui.SameLine(0, 12);
             AlignButtonGroupRight(ChildRowButtons);
             if (ImGui.SmallButton(" Edit "))
-                _stepEditor.OpenEdit(pending[child], "Step in the group being built.", s => pending[child] = s);
+                _stepEditor.OpenEdit(pending[child], "Step in the group being built.", IsNextStepOpening, s => pending[child] = s);
             ImGui.SameLine(0, RowButtonSpacing);
             if (ImGui.SmallButton(" ✕ ")) pending.RemoveAt(i--);
             ImGui.PopID();
@@ -108,7 +112,7 @@ public partial class CameraControllerOverrideSubmod
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        string text = $"{(isPlaying ? "►" : " ")} {index + 1}. {StepSummary.Describe(step, Settings.ScaleToTargetSize)}";
+        string text = $"{(isPlaying ? "►" : " ")} {index + 1}. {StepSummary.Describe(step, Settings.ScaleToTargetSize, index == 0)}";
         if (isPlaying) ImGui.TextColored(UI.Fields.ActiveColor, text);
         else ImGui.Text(text);
 
@@ -120,7 +124,7 @@ public partial class CameraControllerOverrideSubmod
         if (step.Kind != StepKind.Group)
         {
             if (ImGui.SmallButton(" Edit "))
-                _stepEditor.OpenEdit(step, $"Step {index + 1} of the sequence.", s => _editor.Replace(index, s));
+                _stepEditor.OpenEdit(step, $"Step {index + 1} of the sequence.", index == 0, s => _editor.Replace(index, s));
             ImGui.SameLine(0, RowButtonSpacing);
         }
         if (UI.Fields.SmallButton(" - ", index > 0, "Move earlier"))
@@ -156,14 +160,14 @@ public partial class CameraControllerOverrideSubmod
             ImGui.TableNextColumn();
             ImGui.Indent(28f);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled($"- {StepSummary.Describe(step, Settings.ScaleToTargetSize)}");
+            ImGui.TextDisabled($"- {StepSummary.Describe(step, Settings.ScaleToTargetSize, index == 0)}");
             ImGui.Unindent(28f);
             ImGui.TableNextColumn();
             AlignButtonGroupRight(step.Kind == StepKind.Group ? RemoveOnlyButtons : ChildRowButtons);
             if (step.Kind != StepKind.Group)
             {
                 if (ImGui.SmallButton(" Edit "))
-                    _stepEditor.OpenEdit(step, $"Part of group {index + 1}.", s => _editor.ReplaceChild(index, child, s));
+                    _stepEditor.OpenEdit(step, $"Part of group {index + 1}.", index == 0, s => _editor.ReplaceChild(index, child, s));
                 ImGui.SameLine(0, RowButtonSpacing);
             }
             bool removed = ImGui.SmallButton(" ✕ ");

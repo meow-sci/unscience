@@ -126,7 +126,7 @@ from the removed Parts Now submod that must load, be reported, and be carried fo
 Managed checks over the linked production camera cutscene `Model/`, `Runtime/` and `Persistence/`
 code: pose geometry round trips, every step kind (fixed distances, angle sweeps, scaling), blended
 timeline position/velocity continuity, cuts, return/hold, editor grouping, scene-save round trip,
-legacy keyframe migration and the cutscene library. References only `Brutal.Numerics.dll`.
+other-version data ignored (no migration), step-to-step continuity for every kind, Snap, and the cutscene library. References only `Brutal.Numerics.dll`.
 
 ### [world-saves.tests](world-saves.tests)
 Managed world-recipe/DTO round-trips for rings, canopy, static transforms and stable target data.
@@ -313,10 +313,11 @@ one of KSA's stock secondary viewports for a live feed welded to that exact surf
 
 ### [camera-controller-override](camera-controller-override) / [camera-controller-override.lib](camera-controller-override.lib)
 Camera cutscene designer ("Camera Animations"). Authors reusable, target-relative camera sequences and plays them on the main orbit/fly camera.
-- Step types: Zoom / Spiral Zoom / Zoom To Offset (fixed start→end distance, optional start/end azimuth+elevation, capture from live camera), Move (from the current camera: per-value keep / set to / change by for distance, azimuth, elevation, roll), Orbit, Loopy Orbit, Pan, Rotate, Shake, Hold, simultaneous Groups
+- Every step continues exactly from the previous one; only an opening zoom may set an explicit start, and Snap is the only (explicit) cut
+- Step types: Snap (instant cut to a complete captured/typed shot), Zoom / Spiral Zoom / Zoom To Offset (from the previous end to a fixed end distance, optional end azimuth+elevation; opening step may set an explicit start; capture from live camera), Move (from the current camera: per-value keep / set to / change by for distance, azimuth, elevation, roll), Orbit, Loopy Orbit, Pan, Rotate, Shake, Hold, simultaneous Groups
 - Add-step dropdown + per-type floating editor window (no screen dim; locks the rest of the UI; OK/Cancel, Save/Cancel for edits, live Preview); sequence list with play-from-here, Edit, -/+ reorder (groups move as one), remove; Start/Finish Group
 - Global per-cutscene settings: reference frame (vehicle chase / local horizon / stars, optional lock at start), distances in metres or target radii, step blending (default on, 200 ms), leave camera at end (fly: exact pose; orbit: eases roll/look-away out over a settle time/easing, then seeds the orbit camera) or return to start
-- Cutscene library (`.unscience/camera-cutscenes/*.json`) for reuse on any vehicle; scene saves keep the edited cutscene (legacy keyframe records migrate with warnings)
+- Cutscene library (`.unscience/camera-cutscenes/*.json`) for reuse on any vehicle; scene saves keep the edited cutscene; one data version (`Cutscene.CurrentVersion`) for scene records and library files, other versions ignored (no migration)
 - **camera-controller-override.lib**: `Model/` (`Cutscene`, `CutsceneSettings`, `CameraStep`, `CutsceneValidator`, `CutsceneEditor`), `Runtime/` (`CameraPose`, `PoseGeometry`, step runtimes, `CutsceneTimeline` blending), `Persistence/` (`CameraSaveMapper`, legacy `SavedAnimation`, `CutsceneLibrary`), `Game/` (`TargetFrame`, `CameraRig`, `OrbitHandback`, `LiveCamera`), `UI/` (`StepEditorWindow`), `CutscenePlayer`, `CameraControllerOverridePatches` (OrbitController/FlyController `OnFrame` prefix), `CameraControllerOverrideSubmod`
 
 ### [glass](glass) / [glass.lib](glass.lib)

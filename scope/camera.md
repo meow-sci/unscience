@@ -299,9 +299,9 @@ self-contained (steps + settings) and reusable on any vehicle via a JSON library
 rendered in `OnAfterUi`. Embedded copy renders as a collapsible section inside the unscience window.
 No game hotkeys are rebound; `HotkeyGuard` blocks game keys while typing (cutscene name field).
 
-**Persistence** — Scene saves store the edited cutscene and any open group in the existing
-`camera-controller-override` v1 record (additive fields); legacy keyframe records migrate with
-warnings. Playback restores stopped. The library lives in `.unscience/camera-cutscenes/` outside
+**Persistence** — Scene saves store the edited cutscene and any open group in the
+`camera-controller-override` record stamped with `Cutscene.CurrentVersion`; any other data version
+is ignored (no migration, by owner decision). Playback restores stopped. The library lives in `.unscience/camera-cutscenes/` outside
 scene saves. See [saves](saves.md) and `plans/saves-acceptance.md`.
 
 **Coordinate model (no game coupling beyond the members below)** — poses are `(focus, distance,

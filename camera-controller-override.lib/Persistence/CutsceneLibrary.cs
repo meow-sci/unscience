@@ -12,7 +12,8 @@ namespace MeowSci.CameraControllerOverrideLib.Persistence;
 /// <summary>
 /// Global, cross-save library of reusable cutscenes: one JSON file per cutscene under
 /// <c>.unscience/camera-cutscenes/</c>. Independent of scene saves, so a cutscene authored on one
-/// vehicle can be loaded onto any other vehicle in any save.
+/// vehicle can be loaded onto any other vehicle in any save. Files written by another
+/// <see cref="Cutscene.CurrentVersion"/> are ignored (not listed, not loaded, not deleted).
 /// </summary>
 public sealed class CutsceneLibrary
 {
@@ -25,7 +26,7 @@ public sealed class CutsceneLibrary
 
     public string DirectoryPath { get; }
 
-    /// <summary>Saved cutscene names, alphabetical.</summary>
+    /// <summary>Saved cutscene names of the current data version, alphabetical.</summary>
     public IReadOnlyList<string> List()
     {
         try
@@ -33,7 +34,7 @@ public sealed class CutsceneLibrary
             if (!Directory.Exists(DirectoryPath)) return Array.Empty<string>();
             return Directory.EnumerateFiles(DirectoryPath, "*" + Extension)
                 .Select(Path.GetFileNameWithoutExtension).OfType<string>()
-                .Where(n => !n.StartsWith('.'))
+                .Where(n => !n.StartsWith('.') && ReadFileVersion(Path.Combine(DirectoryPath, n + Extension)) == Cutscene.CurrentVersion)
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray();
         }
         catch (Exception ex)
@@ -73,6 +74,12 @@ public sealed class CutsceneLibrary
             if (!TryFileName(name, out var file, out error)) return null;
             if (!File.Exists(file)) { error = "Not found."; return null; }
             if (new FileInfo(file).Length > MaxFileBytes) { error = "File is too large."; return null; }
+            int? version = ReadFileVersion(file);
+            if (version != Cutscene.CurrentVersion)
+            {
+                error = $"Saved by data version {version?.ToString() ?? "unknown"} (current {Cutscene.CurrentVersion}); ignored.";
+                return null;
+            }
             var cutscene = JsonSerializer.Deserialize<Cutscene>(File.ReadAllText(file), SaveJson.Options)
                 ?? throw new InvalidOperationException("Empty file.");
             CutsceneValidator.Require(cutscene);
@@ -82,6 +89,23 @@ public sealed class CutsceneLibrary
         catch (Exception ex)
         {
             error = $"Load failed: {ex.Message}";
+            return null;
+        }
+    }
+
+    /// <summary>Top-level <c>Version</c> of a library file, or null when unreadable/absent.</summary>
+    private static int? ReadFileVersion(string file)
+    {
+        try
+        {
+            if (new FileInfo(file).Length > MaxFileBytes) return null;
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(Cutscene.Version), out var v)
+                && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int version) ? version : null;
+        }
+        catch (Exception)
+        {
             return null;
         }
     }

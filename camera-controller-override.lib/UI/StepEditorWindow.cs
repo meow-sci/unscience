@@ -30,21 +30,24 @@ internal sealed class StepEditorWindow
     private string? _error;
     private string? _captureError;
     private bool _openRequested;
+    private bool _isOpening;
 
     public bool IsOpen => _draft != null;
 
     /// <summary>Open for a new step of <paramref name="kind"/>; <paramref name="context"/> says where it will go.</summary>
-    public void OpenAdd(StepKind kind, string context, Action<CameraStep> onConfirm)
-        => Open(CameraStep.CreateDefault(kind), isEdit: false, context, onConfirm);
+    /// <param name="isOpening">The step will be the cutscene's first step (may define an explicit start shot).</param>
+    public void OpenAdd(StepKind kind, string context, bool isOpening, Action<CameraStep> onConfirm)
+        => Open(CameraStep.CreateDefault(kind), isEdit: false, context, isOpening, onConfirm);
 
     /// <summary>Open pre-filled with a copy of <paramref name="existing"/>.</summary>
-    public void OpenEdit(CameraStep existing, string context, Action<CameraStep> onConfirm)
-        => Open(existing.Clone(), isEdit: true, context, onConfirm);
+    public void OpenEdit(CameraStep existing, string context, bool isOpening, Action<CameraStep> onConfirm)
+        => Open(existing.Clone(), isEdit: true, context, isOpening, onConfirm);
 
-    private void Open(CameraStep draft, bool isEdit, string context, Action<CameraStep> onConfirm)
+    private void Open(CameraStep draft, bool isEdit, string context, bool isOpening, Action<CameraStep> onConfirm)
     {
         _draft = draft;
         _isEdit = isEdit;
+        _isOpening = isOpening;
         _context = context;
         _onConfirm = onConfirm;
         _error = null;
@@ -90,7 +93,7 @@ internal sealed class StepEditorWindow
 
         if (Fields.BeginForm("##cco_step_form", formWidth))
         {
-            StepFields.Render(draft, settings, ref _captureError);
+            StepFields.Render(draft, settings, _isOpening, ref _captureError);
             StepFields.RenderTiming(draft);
             Fields.EndForm();
         }

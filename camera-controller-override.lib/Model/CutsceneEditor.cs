@@ -29,6 +29,7 @@ public sealed class CutsceneEditor
     {
         if (PendingGroup != null)
         {
+            if (step.Kind == StepKind.Snap) throw new InvalidOperationException("A Snap cannot be part of a group.");
             if (PendingGroup.Count >= CutsceneValidator.MaxGroupChildren) throw new InvalidOperationException("The group is full.");
             PendingGroup.Add(step);
         }

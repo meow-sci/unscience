@@ -5,7 +5,7 @@ using MeowSci.CameraControllerOverrideLib.Model;
 using MeowSci.CameraControllerOverrideLib.Runtime;
 using MeowSci.KsaAbstractions;
 
-/// <summary>Chaining, blending, cuts and end-of-cutscene behaviour.</summary>
+/// <summary>Chaining, continuity, blending and end-of-cutscene behaviour.</summary>
 internal static class TimelineChecks
 {
     public static void Run()
@@ -37,16 +37,22 @@ internal static class TimelineChecks
 
         SpeedMismatchRegression();
 
-        // An explicit start elsewhere is a deliberate cut and is never smoothed.
-        var cut = CameraStep.CreateDefault(StepKind.Zoom);
-        (cut.StartFromCurrent, cut.StartDistance, cut.EndDistance, cut.Duration) = (false, 300, 280, 2);
-        var withCut = new CutsceneTimeline(new List<CameraStep> { zoomIn, cut }, 0, start, 1,
-            new CutsceneSettings { BlendSteps = true, ReturnToStart = false });
-        var cutUnblended = new CutsceneTimeline(new List<CameraStep> { zoomIn, cut }, 0, start, 1,
+        // A later zoom's explicit start is ignored: it continues from the previous step (no mid-cutscene cut).
+        var later = CameraStep.CreateDefault(StepKind.Zoom);
+        (later.StartFromCurrent, later.StartDistance, later.EndDistance, later.Duration) = (false, 300, 280, 2);
+        var continued = new CutsceneTimeline(new List<CameraStep> { zoomIn, later }, 0, start, 1,
             new CutsceneSettings { BlendSteps = false, ReturnToStart = false });
-        foreach (double t in new[] { 2.95, 2.999, 3.05 })
-            Check.SamePose(withCut.Evaluate(t), cutUnblended.Evaluate(t), 1e-12, $"no blending around a cut ({t})");
-        Check.Near(withCut.Evaluate(3.0).Distance, 300, 1e-9, "the cut lands exactly");
+        Check.Near(continued.Evaluate(3.0).Distance, zoomIn.EndDistance, 1e-9, "a later zoom continues from the previous end");
+        Check.Near(continued.EndPose.Distance, 280, 1e-9, "and still reaches its end distance");
+
+        // The opening step may set its own start shot (a cut from the live camera at Play)...
+        var opening = new CutsceneTimeline(new List<CameraStep> { later, zoomIn }, 0, start, 1,
+            new CutsceneSettings { ReturnToStart = false });
+        Check.Near(opening.Evaluate(0).Distance, 300, 1e-9, "opening zoom starts at its explicit start");
+        // ...but "play from this step" starts from the live camera, ignoring it.
+        var fromHere = new CutsceneTimeline(new List<CameraStep> { zoomIn, later }, 1, start, 1,
+            new CutsceneSettings { ReturnToStart = false });
+        Check.Near(fromHere.Evaluate(0).Distance, start.Distance, 1e-9, "play-from-step continues from the live camera");
 
         var returning = new CutsceneTimeline(steps, 0, start, 1, new CutsceneSettings { ReturnToStart = true, ReturnDuration = 2 });
         Check.Near(returning.Duration, 9, 1e-9, "return adds its duration");

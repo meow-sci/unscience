@@ -16,6 +16,7 @@ internal static class CameraSaveChecks
         GeometryChecks.Run();
         StepChecks.Run();
         TimelineChecks.Run();
+        ContinuityChecks.Run();
         SettleChecks.Run();
         EditorChecks.Run();
         PersistenceChecks.Run();

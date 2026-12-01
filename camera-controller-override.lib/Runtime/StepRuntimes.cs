@@ -6,7 +6,11 @@ using MeowSci.CameraControllerOverrideLib.Model;
 
 namespace MeowSci.CameraControllerOverrideLib.Runtime;
 
-/// <summary>Zoom, Spiral and ZoomToOffset: fixed start/end distances, optional angle sweep, roll and focus slide.</summary>
+/// <summary>
+/// Zoom, Spiral and ZoomToOffset: fixed end distance, optional end angles, roll and focus slide.
+/// They continue from the previous step; only the cutscene's opening step may use an explicit
+/// start distance/angles (a cut from the live camera at Play).
+/// </summary>
 internal sealed class ZoomRuntime : StepRuntime
 {
     private CameraPose _from, _to;
@@ -17,7 +21,8 @@ internal sealed class ZoomRuntime : StepRuntime
     {
         var s = Step;
         _from = start;
-        if (!s.StartFromCurrent)
+        bool explicitStart = IsOpening && !s.StartFromCurrent;
+        if (explicitStart)
         {
             _from = _from with { Distance = s.StartDistance * Scale };
             if (s.SetAngles) _from = _from with { Azimuth = s.StartAzimuth, Elevation = s.StartElevation };
@@ -26,10 +31,10 @@ internal sealed class ZoomRuntime : StepRuntime
         _to = _from with { Distance = s.EndDistance * Scale };
         if (s.SetAngles)
         {
-            // From the live camera take the short way round; explicit start angles sweep exactly as typed.
-            double endAzimuth = s.StartFromCurrent
-                ? _from.Azimuth + AngleMath.WrapDegrees(s.EndAzimuth - _from.Azimuth)
-                : s.EndAzimuth;
+            // Continuing: take the short way round; explicit opening start angles sweep exactly as typed.
+            double endAzimuth = explicitStart
+                ? s.EndAzimuth
+                : _from.Azimuth + AngleMath.WrapDegrees(s.EndAzimuth - _from.Azimuth);
             _to = _to with { Azimuth = endAzimuth, Elevation = s.EndElevation };
         }
         if (s.Kind == StepKind.Spiral) _to = _to with { Roll = _from.Roll + s.RollDegrees };
@@ -50,6 +55,7 @@ internal sealed class OrbitRuntime : StepRuntime
 {
     private double3 _axis, _offset, _forward, _up;
     private double _azimuthRate;
+    private CameraPose _origin;
 
     public OrbitRuntime(CameraStep step) : base(step) { }
 
@@ -64,6 +70,7 @@ internal sealed class OrbitRuntime : StepRuntime
         // Unwrap hint: when the orbit is roughly horizontal in the frame, azimuth advances with the sweep.
         double alignment = _axis.Z;
         _azimuthRate = Math.Abs(alignment) > 0.3 ? Math.Sign(alignment) : 0.0;
+        _origin = Reconstruct(_offset, _forward, _up, 0);
     }
 
     protected override CameraPose EvaluateAt(double t, double eased)
@@ -84,15 +91,21 @@ internal sealed class OrbitRuntime : StepRuntime
             up = AngleMath.Rotate(up, tilt, wave);
         }
 
-        return PoseGeometry.FromCamera(StartPose.Focus + offset, forward, double3.Cross(forward, up), StartPose.Focus,
-            StartPose.Azimuth + swept * _azimuthRate, StartPose.Roll);
+        // Apply only the change since t=0, so the step starts exactly on StartPose even where
+        // rebuilding a pose from vectors is not exact (near the frame's poles).
+        return StartPose + (Reconstruct(offset, forward, up, swept) - _origin);
     }
+
+    private CameraPose Reconstruct(double3 offset, double3 forward, double3 up, double swept)
+        => PoseGeometry.FromCamera(StartPose.Focus + offset, forward, double3.Cross(forward, up), StartPose.Focus,
+            StartPose.Azimuth + swept * _azimuthRate, StartPose.Roll);
 }
 
 /// <summary>Pan: slide the camera along its own start axes while it keeps looking at the focus.</summary>
 internal sealed class PanRuntime : StepRuntime
 {
     private double3 _startPosition, _offset;
+    private CameraPose _origin;
 
     public PanRuntime(CameraStep step) : base(step) { }
 
@@ -101,10 +114,12 @@ internal sealed class PanRuntime : StepRuntime
         var axes = PoseGeometry.ToVectors(start);
         _startPosition = axes.Position;
         _offset = (axes.Right * Step.PanRight + axes.Up * Step.PanUp + axes.Forward * Step.PanForward) * Scale;
+        _origin = PoseGeometry.LookingAt(_startPosition, StartPose.Focus, StartPose);
     }
 
+    // Change since t=0 on top of StartPose: starts exactly where the previous step ended.
     protected override CameraPose EvaluateAt(double t, double eased)
-        => PoseGeometry.LookingAt(_startPosition + _offset * eased, StartPose.Focus, StartPose);
+        => StartPose + (PoseGeometry.LookingAt(_startPosition + _offset * eased, StartPose.Focus, StartPose) - _origin);
 }
 
 /// <summary>Rotate, Shake and Hold: camera stays put, only the look deviation changes.</summary>
@@ -139,7 +154,7 @@ internal sealed class GroupRuntime : StepRuntime
 
     protected override void OnBegin(CameraPose start)
     {
-        foreach (var child in _children) child.Begin(start, Scale);
+        foreach (var child in _children) child.Begin(start, Scale, IsOpening);
     }
 
     protected override CameraPose EvaluateAt(double t, double eased)
@@ -188,4 +203,17 @@ internal sealed class MoveRuntime : StepRuntime
     };
 
     protected override CameraPose EvaluateAt(double t, double eased) => CameraPose.Lerp(StartPose, _to, eased);
+}
+
+/// <summary>Snap: zero-length cut to a complete, explicit pose. The next step continues from it.</summary>
+internal sealed class SnapRuntime : StepRuntime
+{
+    public SnapRuntime(CameraStep step) : base(step) { }
+
+    protected override CameraPose EvaluateAt(double t, double eased)
+    {
+        var s = Step;
+        return new CameraPose(new double3(s.SnapFocusX, s.SnapFocusY, s.SnapFocusZ) * Scale, s.SnapDistance * Scale,
+            s.SnapAzimuth, PoseGeometry.ClampElevation(s.SnapElevation), s.SnapRoll, s.SnapLookYaw, s.SnapLookPitch);
+    }
 }

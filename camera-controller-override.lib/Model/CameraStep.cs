@@ -77,6 +77,20 @@ public sealed class CameraStep
     /// <summary>Also ease any look-away (Rotate yaw/pitch) back to looking at the focus.</summary>
     public bool MoveLookAtTarget { get; set; }
 
+    // ---- snap (instant, complete pose) ----
+    public double SnapDistance { get; set; } = 100;
+    public double SnapAzimuth { get; set; }
+    public double SnapElevation { get; set; } = 15;
+    public double SnapRoll { get; set; }
+    /// <summary>Look-away from the focus, positive = right.</summary>
+    public double SnapLookYaw { get; set; }
+    /// <summary>Look-away from the focus, positive = up.</summary>
+    public double SnapLookPitch { get; set; }
+    /// <summary>Look-at point on the target (frame axes), usually the centre.</summary>
+    public double SnapFocusX { get; set; }
+    public double SnapFocusY { get; set; }
+    public double SnapFocusZ { get; set; }
+
     // ---- group ----
     public List<CameraStep> Children { get; set; } = new();
 
@@ -107,7 +121,10 @@ public sealed class CameraStep
     }
 
     /// <summary>Duration of the step as played (a group lasts as long as its longest child).</summary>
-    public double EffectiveDuration => Kind == StepKind.Group
-        ? Children.Count == 0 ? 0 : Children.Max(c => c.EffectiveDuration)
-        : Duration;
+    public double EffectiveDuration => Kind switch
+    {
+        StepKind.Group => Children.Count == 0 ? 0 : Children.Max(c => c.EffectiveDuration),
+        StepKind.Snap => 0,
+        _ => Duration,
+    };
 }

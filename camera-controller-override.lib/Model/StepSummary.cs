@@ -8,13 +8,16 @@ namespace MeowSci.CameraControllerOverrideLib.Model;
 public static class StepSummary
 {
     /// <summary>e.g. "Zoom 4.0s · 100 → 30 · az 0° → 90° · Ease In-Out".</summary>
-    public static string Describe(CameraStep step, bool scaled)
+    /// <param name="isOpening">First step of the cutscene (the only one whose explicit start applies).</param>
+    public static string Describe(CameraStep step, bool scaled, bool isOpening = false)
     {
         string unit = scaled ? "R" : " m";
-        string head = $"{StepKinds.DisplayName(step.Kind)} {F1(step.EffectiveDuration)}s";
+        string head = step.Kind == StepKind.Snap
+            ? StepKinds.DisplayName(step.Kind)
+            : $"{StepKinds.DisplayName(step.Kind)} {F1(step.EffectiveDuration)}s";
         string body = step.Kind switch
         {
-            StepKind.Zoom or StepKind.Spiral or StepKind.ZoomToOffset => DescribeZoom(step, unit),
+            StepKind.Zoom or StepKind.Spiral or StepKind.ZoomToOffset => DescribeZoom(step, unit, isOpening),
             StepKind.Orbit => $"{F0(step.OrbitDegrees)}°",
             StepKind.LoopyOrbit => $"{F0(step.OrbitDegrees)}° · wave ±{F0(step.LoopAmplitudeDegrees)}° / {F0(step.LoopIntervalDegrees)}°",
             StepKind.Pan => $"R {F1(step.PanRight)} U {F1(step.PanUp)} F {F1(step.PanForward)}{unit}",
@@ -23,23 +26,34 @@ public static class StepSummary
             StepKind.Hold => "",
             StepKind.Group => string.Join(" + ", step.Children.Select(c => StepKinds.DisplayName(c.Kind))),
             StepKind.Move => DescribeMove(step, unit),
+            StepKind.Snap => DescribeSnap(step, unit),
             _ => "",
         };
-        string easing = step.Kind is StepKind.Group or StepKind.Hold ? "" : $" · {EasingName(step.Easing)}";
+        string easing = step.Kind is StepKind.Group or StepKind.Hold or StepKind.Snap ? "" : $" · {EasingName(step.Easing)}";
         return body.Length == 0 ? head + easing : $"{head} · {body}{easing}";
     }
 
-    private static string DescribeZoom(CameraStep step, string unit)
+    private static string DescribeZoom(CameraStep step, string unit, bool isOpening)
     {
-        string start = step.StartFromCurrent ? "current" : F1(step.StartDistance);
+        bool explicitStart = isOpening && !step.StartFromCurrent;
+        string start = explicitStart ? F1(step.StartDistance) : "current";
         string text = $"{start} → {F1(step.EndDistance)}{unit}";
         if (step.SetAngles)
         {
-            string startAngles = step.StartFromCurrent ? "current" : $"{F0(step.StartAzimuth)}°/{F0(step.StartElevation)}°";
+            string startAngles = explicitStart ? $"{F0(step.StartAzimuth)}°/{F0(step.StartElevation)}°" : "current";
             text += $" · {startAngles} → {F0(step.EndAzimuth)}°/{F0(step.EndElevation)}°";
         }
         if (step.Kind == StepKind.Spiral) text += $" · roll {F0(step.RollDegrees)}°";
         if (step.Kind == StepKind.ZoomToOffset) text += $" · focus ({F1(step.FocusX)}, {F1(step.FocusY)}, {F1(step.FocusZ)})";
+        return text;
+    }
+
+    private static string DescribeSnap(CameraStep step, string unit)
+    {
+        string text = $"{F1(step.SnapDistance)}{unit} · az {F0(step.SnapAzimuth)}° el {F0(step.SnapElevation)}° · roll {F0(step.SnapRoll)}°";
+        if (step.SnapLookYaw != 0 || step.SnapLookPitch != 0) text += $" · look {F0(step.SnapLookYaw)}°/{F0(step.SnapLookPitch)}°";
+        if (step.SnapFocusX != 0 || step.SnapFocusY != 0 || step.SnapFocusZ != 0)
+            text += $" · focus ({F1(step.SnapFocusX)}, {F1(step.SnapFocusY)}, {F1(step.SnapFocusZ)})";
         return text;
     }
 

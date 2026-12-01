@@ -27,7 +27,7 @@ public sealed class CutsceneSettings
     /// <summary>Distances and offsets are multiples of the target's radius instead of metres.</summary>
     public bool ScaleToTargetSize { get; set; }
 
-    /// <summary>Smooth speed/direction changes across step boundaries (never smooths a deliberate cut).</summary>
+    /// <summary>Smooth speed/direction changes across step boundaries .</summary>
     public bool BlendSteps { get; set; } = true;
     public double BlendSeconds { get; set; } = 0.2;
 
@@ -57,17 +57,22 @@ public sealed class CutsceneSettings
 /// </summary>
 public sealed class Cutscene
 {
-    /// <summary>Payload format of library files / save records. Bump only with an explicit migration.</summary>
-    public const int CurrentFormat = 1;
+    /// <summary>
+    /// Version of everything this submod saves (scene-save record and library files). Bump it on
+    /// ANY change to the saved shape or meaning of cutscenes/steps/settings. Data written by another
+    /// version is ignored on load — there is deliberately no migration or compatibility shim.
+    /// History: 1 = first cutscene format; 2 = Move step, settle settings, explicit start only on the opening step.
+    /// </summary>
+    public const int CurrentVersion = 2;
 
-    public int Format { get; set; } = CurrentFormat;
+    public int Version { get; set; } = CurrentVersion;
     public string Name { get; set; } = "Untitled";
     public CutsceneSettings Settings { get; set; } = new();
     public List<CameraStep> Steps { get; set; } = new();
 
     public Cutscene Clone() => new()
     {
-        Format = Format,
+        Version = Version,
         Name = Name,
         Settings = Settings.Clone(),
         Steps = Steps.Select(s => s.Clone()).ToList(),
