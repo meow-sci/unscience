@@ -74,6 +74,10 @@ explicit start angles sweeps exactly as typed (0 → 360 is a full turn).
 1. **Cutscene** — name, library dropdown, *Save to Library* (overwrites a same-named entry),
    *Load*, *Delete* (confirmed), *New*, rescan.
 2. **Playback** — status, progress, Play / Pause / Resume / Stop. Pause freezes the shot.
+   **Speed** (0.1×–10×, presets 0.25× / 0.5× / 1× / 2× / 4×) is a preview aid: it scales cutscene
+   time uniformly (steps, easing, blends, settle, return-to-start) without changing any authored
+   duration, also applies to step previews, and is shown in the status ("Playing step 3 @ 4×").
+   Session-only: not saved with the cutscene, the library or scene saves.
 3. **Add Step** — a dropdown of step types and **Add**, which opens that type's floating editor window
    (OK / Cancel). **Start Group** routes subsequent adds into a pending group (edit/remove its
    steps); **Finish Group** (2+ steps) adds it as one sequence entry; **Cancel Group** discards it.
@@ -154,7 +158,7 @@ Files of another data version are not listed or loaded (they are left on disk un
 Saves the edited cutscene (name, steps, groups, all settings) and any group being built, under the
 `camera-controller-override` record, as `{ Version, Cutscene, PendingGroupSteps }`. Restores
 stopped, ready to Play from the loaded native camera pose. Playback progress, the start pose, the
-frame snapshot, the remembered main camera and the library are not part of the scene.
+frame snapshot, the remembered main camera, the preview speed and the library are not part of the scene.
 
 **Versioning — no backwards compatibility.** `Cutscene.CurrentVersion` versions everything this
 submod saves (scene record and library files). Bump it on any change to the saved shape or meaning.

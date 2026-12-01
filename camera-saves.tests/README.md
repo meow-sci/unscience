@@ -17,6 +17,7 @@ serializer) and checks:
 - editor rules: groups move as one entry, collapse, cancel
 - scene saves through the real mapper and serializer: round trip, detached capture, invalid data,
   other data versions (older, newer, pre-versioning keyframe/cutscene shapes) ignored, not parsed
+- preview speed: clamping, uniform time scaling (same path at 0.5×/2×/4× in 1/N the real time), never saved
 - the cutscene library: save/list/load/delete, name rules, corrupt files
 
 References `Brutal.Numerics.dll` from `$(KSAFolder)` (managed math only); no KSA.dll or native

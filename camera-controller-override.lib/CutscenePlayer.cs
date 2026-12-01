@@ -37,7 +37,20 @@ public sealed class CutscenePlayer
     private Controller? _controller;
     private readonly Stopwatch _sinceControllerUpdate = new();
 
+    private double _speed = 1.0;
+
     public PlaybackState State { get; private set; } = PlaybackState.Stopped;
+
+    /// <summary>
+    /// Preview speed multiplier (0.1×–10×) applied to cutscene time, for previewing long cutscenes
+    /// quickly or checking a moment slowly. Session-only: deliberately not part of the cutscene,
+    /// the library or scene saves, and kept across Play/Stop. Also applies to step previews.
+    /// </summary>
+    public double Speed
+    {
+        get => _speed;
+        set => _speed = PlaybackClock.ClampSpeed(value);
+    }
     public double Elapsed { get; private set; }
     /// <summary>Total play time including return-to-start or the orbit settle (estimated until the first frame builds the timeline).</summary>
     public double Duration => _timeline == null ? EstimatedDuration() : _timeline.Duration + SettleTime;
@@ -113,7 +126,7 @@ public sealed class CutscenePlayer
             }
 
             double total = Duration;
-            if (State == PlaybackState.Playing) Elapsed = Math.Min(Elapsed + deltaTime, total);
+            if (State == PlaybackState.Playing) Elapsed = PlaybackClock.Advance(Elapsed, deltaTime, _speed, total);
             var frame = _cutscene!.Settings.LockFrameAtStart ? _lockedFrame : TargetFrame.Resolve(_target!, _cutscene.Settings.Frame);
             CameraRig.Apply(camera, frame, PoseAt(frame));
 

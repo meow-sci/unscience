@@ -2,6 +2,7 @@ using System;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using MeowSci.CameraControllerOverrideLib.Model;
+using MeowSci.CameraControllerOverrideLib.Runtime;
 
 namespace MeowSci.CameraControllerOverrideLib;
 
@@ -22,6 +23,7 @@ public partial class CameraControllerOverrideSubmod
             PlaybackState.Paused => $"Paused at step {_player.CurrentStepIndex + 1}",
             _ => "Stopped",
         };
+        if (state != PlaybackState.Stopped && Math.Abs(_player.Speed - 1.0) > 1e-9) status += $" @ {_player.Speed:0.##}×";
         float4 color = state switch
         {
             PlaybackState.Playing => UI.Fields.ActiveColor,
@@ -43,7 +45,32 @@ public partial class CameraControllerOverrideSubmod
         else if (UI.Fields.Button(" ■ Pause ##cco_pause", state == PlaybackState.Playing)) _player.Pause();
         ImGui.SameLine(0, 8);
         if (UI.Fields.Button(" ■ Stop ##cco_stop", state != PlaybackState.Stopped)) _player.Stop();
+        RenderSpeed();
         UI.Fields.Message(_player.StatusMessage, isError: true);
+    }
+
+    private static readonly (string Label, double Speed)[] SpeedPresets =
+        { (" 0.25× ", 0.25), (" 0.5× ", 0.5), (" 1× ", 1.0), (" 2× ", 2.0), (" 4× ", 4.0) };
+
+    /// <summary>Session-only preview speed (not saved): presets plus a fine control.</summary>
+    private void RenderSpeed()
+    {
+        ImGui.AlignTextToFramePadding();
+        ImGui.Text("Speed");
+        ImGui.SetItemTooltip("Preview speed for playback and step previews. Scales all timing (steps, blends, settle, return) without changing the authored durations. Not saved.");
+        foreach (var (label, speed) in SpeedPresets)
+        {
+            ImGui.SameLine(0, 6);
+            bool active = Math.Abs(_player.Speed - speed) < 1e-9;
+            if (active) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive));
+            if (ImGui.Button($"{label}##cco_spd{speed}")) _player.Speed = speed;
+            if (active) ImGui.PopStyleColor();
+        }
+        ImGui.SameLine(0, 12);
+        ImGui.SetNextItemWidth(-1);
+        double value = _player.Speed;
+        if (UI.Fields.DragDouble("##cco_speed", ref value, 0.01f, PlaybackClock.MinSpeed, PlaybackClock.MaxSpeed, "%.2f×"))
+            _player.Speed = value;
     }
 
     private void RenderSettings()
